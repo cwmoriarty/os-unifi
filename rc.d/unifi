@@ -21,7 +21,7 @@ load_rc_config ${name}
 
 : ${unifi_enable:="NO"}
 : ${unifi_user:="unifi"}
-: ${unifi_group:="wheel"}
+: ${unifi_group:="unifi"}
 : ${unifi_chdir:="/usr/local/share/java/unifi"}
 : ${unifi_java_home:="/usr/local/openjdk25"}
 : ${unifi_javaflags:="-Xmx1024M -XX:+UseParallelGC"}

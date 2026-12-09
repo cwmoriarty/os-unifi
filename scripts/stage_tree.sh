@@ -1,0 +1,188 @@
+#!/bin/sh
+# Assemble stage/ directory, +MANIFEST, plist, and lifecycle scripts for os-unifi.
+set -eu
+
+REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+UNIFI_BUILD=""
+STAGE_DIR=""
+PKG_VERSION=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --repo-root) REPO_ROOT="$2"; shift 2 ;;
+        --unifi-build) UNIFI_BUILD="$2"; shift 2 ;;
+        --stage-dir) STAGE_DIR="$2"; shift 2 ;;
+        --version) PKG_VERSION="$2"; shift 2 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+
+[ -n "${UNIFI_BUILD}" ] || UNIFI_BUILD="${REPO_ROOT}/build/unifi"
+[ -n "${STAGE_DIR}" ] || STAGE_DIR="${REPO_ROOT}/stage"
+if [ -z "${PKG_VERSION}" ]; then
+    PKG_VERSION=$(python3 "${REPO_ROOT}/scripts/resolve_and_extract.py" print-version --distinfo "${REPO_ROOT}/distinfo.json")
+fi
+
+if [ ! -f "${UNIFI_BUILD}/lib/ace.jar" ]; then
+    echo "Error: ${UNIFI_BUILD}/lib/ace.jar not found (run 'make extract' first)" >&2
+    exit 1
+fi
+
+rm -rf "${STAGE_DIR}"
+mkdir -p \
+    "${STAGE_DIR}/usr/local/share/java/unifi/bin" \
+    "${STAGE_DIR}/usr/local/etc/rc.d" \
+    "${STAGE_DIR}/usr/local/etc/inc/plugins.inc.d" \
+    "${STAGE_DIR}/usr/local/opnsense/version"
+
+# Copy extracted UniFi runtime (excluding any runtime data/logs/run/work directories)
+(
+    cd "${UNIFI_BUILD}"
+    for item in *; do
+        case "${item}" in
+            data|logs|run|work) continue ;;
+        esac
+        cp -R "${item}" "${STAGE_DIR}/usr/local/share/java/unifi/"
+    done
+)
+
+# Symlink FreeBSD native mongod into UniFi bin/
+rm -f "${STAGE_DIR}/usr/local/share/java/unifi/bin/mongod"
+ln -s /usr/local/bin/mongod "${STAGE_DIR}/usr/local/share/java/unifi/bin/mongod"
+
+# Stage FreeBSD rc.d script and OPNsense MVC / configd / plugin hook files
+cp "${REPO_ROOT}/rc.d/unifi" "${STAGE_DIR}/usr/local/etc/rc.d/unifi"
+chmod 0755 "${STAGE_DIR}/usr/local/etc/rc.d/unifi"
+
+cp -R "${REPO_ROOT}/src/etc/"* "${STAGE_DIR}/usr/local/etc/"
+cp -R "${REPO_ROOT}/src/opnsense/"* "${STAGE_DIR}/usr/local/opnsense/"
+chmod 0755 "${STAGE_DIR}/usr/local/opnsense/scripts/OPNsense/Unifi/"*
+
+# Remove any accidental __pycache__ or .DS_Store files from stage
+find "${STAGE_DIR}/usr" \( -name "__pycache__" -o -name "*.pyc" -o -name ".DS_Store" \) -exec rm -rf {} +
+
+# OPNsense firmware plugin metadata descriptor
+cat > "${STAGE_DIR}/usr/local/opnsense/version/unifi" <<EOF
+{
+    "product_id": "os-unifi",
+    "product_version": "${PKG_VERSION}",
+    "product_name": "UniFi Network",
+    "product_ABI": "27.1"
+}
+EOF
+
+# Generate plist covering all files and symlinks under /usr/local (never data/)
+(
+    cd "${STAGE_DIR}"
+    find usr \( -type f -o -type l \) | sort | sed 's|^|/|' > "${STAGE_DIR}/plist"
+)
+
+cat > "${STAGE_DIR}/+POST_INSTALL" <<'EOF'
+#!/bin/sh
+if ! pw groupshow unifi >/dev/null 2>&1; then
+    pw groupadd unifi -g 975 >/dev/null 2>&1 || pw groupadd unifi >/dev/null 2>&1 || true
+fi
+if ! pw usershow unifi >/dev/null 2>&1; then
+    pw useradd unifi -u 975 -g unifi -d /nonexistent -s /usr/sbin/nologin -c "UniFi Wireless Controller" >/dev/null 2>&1 || \
+        pw useradd unifi -g unifi -d /nonexistent -s /usr/sbin/nologin -c "UniFi Wireless Controller" >/dev/null 2>&1 || true
+fi
+
+for dir in data logs run work; do
+    if [ ! -d "/usr/local/share/java/unifi/${dir}" ]; then
+        install -d -o unifi -g unifi -m 0750 "/usr/local/share/java/unifi/${dir}"
+    fi
+done
+if [ ! -d /var/run/unifi ]; then
+    install -d -o unifi -g unifi -m 0755 /var/run/unifi
+fi
+
+rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
+if [ -x /usr/sbin/service ]; then
+    /usr/sbin/service configd restart >/dev/null 2>&1 || true
+fi
+if [ -x /usr/local/etc/rc.configure_plugins ]; then
+    /usr/local/etc/rc.configure_plugins >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+chmod 0755 "${STAGE_DIR}/+POST_INSTALL"
+
+cat > "${STAGE_DIR}/+PRE_DEINSTALL" <<'EOF'
+#!/bin/sh
+if [ -x /usr/local/etc/rc.d/unifi ]; then
+    /usr/local/etc/rc.d/unifi onestop >/dev/null 2>&1 || true
+fi
+rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
+echo "os-unifi: controller data preserved at /usr/local/share/java/unifi/data"
+exit 0
+EOF
+chmod 0755 "${STAGE_DIR}/+PRE_DEINSTALL"
+
+# Generate valid JSON +MANIFEST using Python so scripts and descriptions are properly escaped
+python3 - "${REPO_ROOT}" "${STAGE_DIR}" "${PKG_VERSION}" <<'PY'
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+repo_root = pathlib.Path(sys.argv[1])
+stage_dir = pathlib.Path(sys.argv[2])
+pkg_version = sys.argv[3]
+
+flatsize = 0
+for root, _, files in os.walk(stage_dir / "usr"):
+    for fn in files:
+        p = pathlib.Path(root) / fn
+        if not p.is_symlink():
+            flatsize += p.stat().st_size
+
+default_deps = {
+    "openjdk25": {"origin": "java/openjdk25", "version": "25.0.5.1+2.f.1_2"},
+    "mongodb70": {"origin": "databases/mongodb70", "version": "7.0.48"},
+    "snappyjava": {"origin": "archivers/snappy-java", "version": "1.1.10.8_2"},
+    "python313": {"origin": "lang/python313", "version": "3.13.18_1"},
+    "py313-pymongo": {"origin": "databases/py-pymongo", "version": "4.18.2_1"},
+}
+
+if pathlib.Path("/usr/local/sbin/pkg").is_file():
+    for pkg_name, meta in list(default_deps.items()):
+        res = subprocess.run(
+            ["/usr/local/sbin/pkg", "query", "%o|%v", pkg_name],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and "|" in res.stdout.strip():
+            origin, ver = res.stdout.strip().splitlines()[0].split("|", 1)
+            default_deps[pkg_name] = {"origin": origin, "version": ver}
+
+desc = (repo_root / "pkg-descr").read_text(encoding="utf-8").strip()
+post_install = (stage_dir / "+POST_INSTALL").read_text(encoding="utf-8")
+pre_deinstall = (stage_dir / "+PRE_DEINSTALL").read_text(encoding="utf-8")
+
+manifest = {
+    "name": "os-unifi",
+    "version": pkg_version,
+    "origin": "opnsense/os-unifi",
+    "comment": "UniFi Network 11+ Controller Service and Weekly Scheduler",
+    "desc": desc,
+    "maintainer": "cwm@cwmoriarty.com",
+    "www": "https://ui.com",
+    "abi": "FreeBSD:15:*",
+    "arch": "freebsd:15:*",
+    "prefix": "/usr/local",
+    "flatsize": flatsize,
+    "licenselogic": "single",
+    "licenses": ["BSD2CLAUSE"],
+    "conflicts": ["unifi9", "unifi10", "os-unifi-maxit", "os-unifi9-maxit"],
+    "deps": default_deps,
+    "scripts": {
+        "post-install": post_install,
+        "pre-deinstall": pre_deinstall,
+    },
+}
+
+(stage_dir / "+MANIFEST").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+PY
+
+echo "Staged os-unifi-${PKG_VERSION} in ${STAGE_DIR}"
