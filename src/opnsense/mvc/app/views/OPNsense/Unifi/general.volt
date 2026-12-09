@@ -151,13 +151,41 @@
         overflow-x: auto;
         line-height: 1.45;
     }
-    .os-unifi-version-badge {
+    .os-unifi-status-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background-color: #94a3b8;
+        margin-right: 6px;
+        vertical-align: middle;
+    }
+    .os-unifi-status-dot.is-running {
         background-color: var(--mw-accent);
-        color: var(--mw-on-accent);
-        font-size: 12.5px;
+    }
+    .os-unifi-check-link {
+        background: none;
+        border: 0;
+        padding: 0;
+        color: var(--mw-accent);
         font-weight: 600;
-        padding: 4px 10px;
-        border-radius: 3px;
+        cursor: pointer;
+        text-decoration: underline;
+    }
+    .os-unifi-check-link:hover {
+        color: var(--mw-accent-hover);
+    }
+    .os-unifi-modal-status {
+        padding: 10px 12px;
+        border-radius: 4px;
+        border: 1px solid var(--mw-grid-border);
+        background: var(--mw-surface-subtle);
+        margin-bottom: 12px;
+        font-weight: 600;
+    }
+    .os-unifi-modal-status.is-ok {
+        border-color: var(--mw-accent);
+        background: var(--mw-accent-soft);
     }
 </style>
 
@@ -169,6 +197,57 @@
             <b>{{ lang._('Save') }}</b> <i id="saveAct_progress"></i>
         </button>
         <span id="os_unifi_save_status" role="status" aria-live="polite" style="margin-left: 10px; font-weight: 600;"></span>
+    </div>
+</div>
+
+<div class="modal fade" id="os_unifi_version_modal" tabindex="-1" role="dialog" aria-labelledby="os_unifi_version_modal_title">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="{{ lang._('Close') }}">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="os_unifi_version_modal_title">{{ lang._('UniFi Network Version Check') }}</h4>
+            </div>
+            <div class="modal-body">
+                <div id="os_unifi_modal_loading" style="display: none; padding: 12px 0;">
+                    <i class="fa fa-spinner fa-pulse"></i> {{ lang._('Checking Ubiquiti release feed...') }}
+                </div>
+                <div id="os_unifi_modal_result" style="display: none;">
+                    <div id="os_unifi_modal_banner" class="os-unifi-modal-status" role="status" aria-live="polite"></div>
+                    <table class="table table-condensed" style="margin-bottom: 0;">
+                        <tbody>
+                            <tr>
+                                <th style="width: 40%;">{{ lang._('Installed Version') }}</th>
+                                <td id="os_unifi_modal_installed">--</td>
+                            </tr>
+                            <tr>
+                                <th>{{ lang._('Latest Available') }}</th>
+                                <td id="os_unifi_modal_latest">--</td>
+                            </tr>
+                            <tr>
+                                <th>{{ lang._('Release Channel') }}</th>
+                                <td id="os_unifi_modal_channel">--</td>
+                            </tr>
+                            <tr>
+                                <th>{{ lang._('Release Notes') }}</th>
+                                <td>
+                                    <a id="os_unifi_modal_relnotes" href="https://community.ui.com/releases" target="_blank" rel="noopener noreferrer">
+                                        {{ lang._('View on community.ui.com') }} <i class="fa fa-external-link"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" id="os_unifi_modal_recheck">
+                    <i class="fa fa-refresh"></i> {{ lang._('Check Again') }}
+                </button>
+                <button type="button" class="btn btn-primary" data-dismiss="modal">{{ lang._('Close') }}</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -246,35 +325,90 @@
             syncControllerUrl($(this).val());
         });
 
-        // 2. Installed UniFi Version + Release Notes row
-        var versionRow = $(
-            '<tr id="row_unifi_version">' +
-                '<td><div class="control-label"><b>{{ lang._("UniFi Version") }}</b></div></td>' +
+        // 2. Controller Status + Check for new versions modal trigger
+        var statusRow = $(
+            '<tr id="row_unifi_controller_status">' +
+                '<td><div class="control-label"><b>{{ lang._("Controller Status") }}</b></div></td>' +
                 '<td>' +
-                    '<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">' +
-                        '<span data-role="unifi-ver-badge" class="os-unifi-version-badge">--</span>' +
-                        '<a data-role="unifi-relnotes" href="https://community.ui.com/releases" target="_blank" rel="noopener noreferrer" class="btn btn-default btn-xs" style="font-weight: 600; display: none;">' +
-                            '<i class="fa fa-external-link"></i> {{ lang._("Release Notes") }}' +
-                        '</a>' +
+                    '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">' +
+                        '<span data-role="unifi-status-dot" class="os-unifi-status-dot" aria-hidden="true"></span>' +
+                        '<span data-role="unifi-status-text">{{ lang._("Checking status...") }}</span>' +
+                        '<button type="button" data-role="unifi-check-versions" class="os-unifi-check-link">({{ lang._("Check for new versions") }})</button>' +
                     '</div>' +
                 '</td>' +
                 '<td></td>' +
             '</tr>'
         );
-        controllerRow.after(versionRow);
+        controllerRow.after(statusRow);
 
-        ajaxCall('/api/unifi/service/version', {}, function (data, status) {
-            var badge = versionRow.find('[data-role="unifi-ver-badge"]');
-            var link = versionRow.find('[data-role="unifi-relnotes"]');
-            if (status === 'success' && data && data.version) {
-                badge.text(data.version);
-                if (data.release_url) {
-                    link.attr('href', data.release_url).show();
+        function refreshControllerStatus() {
+            ajaxGet('/api/unifi/service/info', {}, function (data, status) {
+                var dot = statusRow.find('[data-role="unifi-status-dot"]');
+                var textEl = statusRow.find('[data-role="unifi-status-text"]');
+                if (status !== 'success' || !data) {
+                    dot.removeClass('is-running');
+                    textEl.text('{{ lang._("Status unavailable.") }}');
+                    return;
                 }
-            } else {
-                badge.text('{{ lang._("Not detected") }}');
-            }
+                var verPart = data.version ? ' (' + data.version + ')' : '';
+                if (data.running) {
+                    dot.addClass('is-running');
+                    if (data.uptime_human) {
+                        textEl.text('{{ lang._("Running") }}' + verPart + ' {{ lang._("for") }} ' + data.uptime_human + '.');
+                    } else {
+                        textEl.text('{{ lang._("Running") }}' + verPart + '.');
+                    }
+                } else {
+                    dot.removeClass('is-running');
+                    textEl.text('{{ lang._("Stopped") }}' + verPart + '.');
+                }
+            });
+        }
+
+        function runVersionCheck() {
+            $('#os_unifi_modal_loading').show();
+            $('#os_unifi_modal_result').hide();
+            $('#os_unifi_modal_recheck').prop('disabled', true);
+
+            ajaxGet('/api/unifi/service/checkUpdates', {}, function (data, status) {
+                $('#os_unifi_modal_loading').hide();
+                $('#os_unifi_modal_result').show();
+                $('#os_unifi_modal_recheck').prop('disabled', false);
+
+                var banner = $('#os_unifi_modal_banner');
+                banner.removeClass('is-ok');
+
+                if (status !== 'success' || !data || data.status === 'error') {
+                    var errMsg = (data && data.error) ? data.error : '{{ lang._("Unable to reach Ubiquiti release feed.") }}';
+                    banner.text('{{ lang._("Version check failed:") }} ' + errMsg);
+                    $('#os_unifi_modal_installed').text((data && data.installed_version) || '--');
+                    $('#os_unifi_modal_latest').text('--');
+                    $('#os_unifi_modal_channel').text('--');
+                    $('#os_unifi_modal_relnotes').attr('href', (data && data.release_url) || 'https://community.ui.com/releases');
+                    return;
+                }
+
+                $('#os_unifi_modal_installed').text(data.installed_version || '{{ lang._("Not detected") }}');
+                $('#os_unifi_modal_latest').text(data.latest_version || '--');
+                $('#os_unifi_modal_channel').text(data.channel || 'release');
+                $('#os_unifi_modal_relnotes').attr('href', data.release_url || 'https://community.ui.com/releases');
+
+                if (data.update_available) {
+                    banner.text('{{ lang._("Newer version available:") }} ' + data.latest_version);
+                } else {
+                    banner.addClass('is-ok');
+                    banner.text('{{ lang._("Up to date.") }}');
+                }
+            });
+        }
+
+        statusRow.find('[data-role="unifi-check-versions"]').on('click', function () {
+            $('#os_unifi_version_modal').modal('show');
+            runVersionCheck();
         });
+        $('#os_unifi_modal_recheck').on('click', runVersionCheck);
+
+        refreshControllerStatus();
 
         // 3. Interactive 7x24 Weekly Grid Row + Daily Window Days Row + Live Cron Preview Row
         var gridState = Array.from({ length: 7 }, function () {
@@ -715,6 +849,7 @@
                 $('#os_unifi_save_status').text('');
                 ajaxCall('/api/unifi/service/reconfigure', {}, function () {
                     updateServiceControlUI('unifi');
+                    refreshControllerStatus();
                     $('#saveAct_progress').removeClass('fa fa-spinner fa-pulse');
                     $('#os_unifi_save_status').text('{{ lang._("Saved") }}');
                     setTimeout(function () { $('#os_unifi_save_status').text(''); }, 2500);

@@ -11,7 +11,9 @@ UNIFI_SCRIPTS_DIR = REPO_ROOT / "src/opnsense/scripts/OPNsense/Unifi"
 if str(UNIFI_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(UNIFI_SCRIPTS_DIR))
 
+import check_updates  # noqa: E402
 import compact_db  # noqa: E402
+import controller_info  # noqa: E402
 import sync_props  # noqa: E402
 
 
@@ -94,6 +96,40 @@ class RuntimeScriptTests(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(res.stdout.strip(), "11.1.61")
+
+    def test_controller_info_formats_uptime_and_reads_manifest(self) -> None:
+        self.assertEqual(controller_info.format_uptime(45), "less than a minute")
+        self.assertEqual(controller_info.format_uptime(60), "1 minute")
+        self.assertEqual(controller_info.format_uptime(1800), "30 minutes")
+        self.assertEqual(controller_info.format_uptime(3660), "1 hour, 1 minute")
+        self.assertEqual(controller_info.format_uptime(90000), "1 day, 1 hour")
+
+        with tempfile.TemporaryDirectory() as td:
+            unifi_dir = pathlib.Path(td)
+            manifest = unifi_dir / "webapps/ROOT/app-unifi/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{"version": "11.1.61"}', encoding="utf-8")
+            info = controller_info.collect_info(
+                unifi_dir,
+                unifi_dir / "missing.pid",
+                skip_pkg=True,
+                skip_http=True,
+            )
+            self.assertEqual(info["status"], "stopped")
+            self.assertFalse(info["running"])
+            self.assertEqual(info["version"], "11.1.61")
+
+    def test_check_updates_picks_latest_uos_deb13_release(self) -> None:
+        entries = [
+            {"version": "10.6.111", "platform": "debian", "channel": "release"},
+            {"version": "11.1.61", "platform": "uos-deb13-amd64", "channel": "release"},
+            {"version": "11.1.61", "platform": "uos-deb13-arm64", "channel": "release"},
+        ]
+        best = check_updates.pick_latest_release(entries)
+        self.assertIsNotNone(best)
+        assert best is not None
+        self.assertEqual(best["version"], "11.1.61")
+        self.assertEqual(best["platform"], "uos-deb13-amd64")
 
 
 if __name__ == "__main__":

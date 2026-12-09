@@ -66,4 +66,41 @@ class ServiceController extends ApiMutableServiceControllerBase
             'release_url' => $releaseUrl,
         );
     }
+
+    public function infoAction()
+    {
+        $backend = new Backend();
+        $raw = trim($backend->configdRun('unifi info'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return array(
+            'status' => 'stopped',
+            'running' => false,
+            'pid' => null,
+            'version' => null,
+            'uptime_seconds' => null,
+            'uptime_human' => null,
+            'release_url' => 'https://community.ui.com/releases',
+        );
+    }
+
+    public function checkUpdatesAction()
+    {
+        $backend = new Backend();
+        $raw = trim($backend->configdRun('unifi check_updates'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return array(
+            'status' => 'error',
+            'installed_version' => null,
+            'latest_version' => null,
+            'update_available' => false,
+            'error' => 'Unable to parse version check response.',
+            'release_url' => 'https://community.ui.com/releases',
+        );
+    }
 }

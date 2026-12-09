@@ -94,7 +94,9 @@ class MvcAndRcTests(unittest.TestCase):
             'role="grid"',
             "getBoundingClientRect",
             "updateServiceControlUI('unifi')",
-            "/api/unifi/service/version",
+            "/api/unifi/service/info",
+            "/api/unifi/service/checkUpdates",
+            "os_unifi_version_modal",
             "/api/unifi/service/compactDb",
             "/api/unifi/service/truncateLog",
         ):
