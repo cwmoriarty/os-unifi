@@ -1,4 +1,4 @@
-# `os-unifi` — UniFi Network 11+ Service & Weekly Scheduler for OPNsense
+# `os-unifi` — UniFi Network Controller >11 Service and Scheduler for OPNsense
 
 Single-package OPNsense service (`os-unifi`) for Ubiquiti UniFi Network Application `11.1.61`+.
 
