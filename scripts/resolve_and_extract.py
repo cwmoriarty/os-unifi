@@ -218,6 +218,100 @@ class _BoundedFileSlice(io.RawIOBase):
         return n
 
 
+def _wrap_manifest_header(header: str, value: str) -> str:
+    raw = f"{header}: {value}".encode("utf-8")
+    if len(raw) <= 72:
+        return raw.decode("utf-8") + "\r\n"
+    chunks = [raw[:72].decode("utf-8")]
+    pos = 72
+    while pos < len(raw):
+        chunks.append(" " + raw[pos : pos + 71].decode("utf-8"))
+        pos += 71
+    return "\r\n".join(chunks) + "\r\n"
+
+
+def convert_fat_ace_jar_to_standalone(unifi_dir: pathlib.Path) -> bool:
+    """Explode a Spring Boot UOS fat lib/ace.jar into a standalone thin ace.jar + lib/local/*.jar."""
+    ace_path = pathlib.Path(unifi_dir) / "lib/ace.jar"
+    if not ace_path.is_file() or not zipfile.is_zipfile(ace_path):
+        return False
+
+    with zipfile.ZipFile(ace_path, mode="r") as zf:
+        all_names = zf.namelist()
+        if not any(n.startswith("BOOT-INF/") for n in all_names):
+            return False
+
+        all_lib_entries = [
+            n for n in all_names if n.startswith("BOOT-INF/lib/") and n.endswith(".jar")
+        ]
+        lib_set = set(all_lib_entries)
+
+        ordered_libs: list[str] = []
+        if "BOOT-INF/classpath.idx" in lib_set or "BOOT-INF/classpath.idx" in all_names:
+            idx_text = zf.read("BOOT-INF/classpath.idx").decode("utf-8", "replace")
+            for m in re.finditer(r'"(BOOT-INF/lib/[^"]+\.jar)"', idx_text):
+                cand = m.group(1)
+                if cand in lib_set and cand not in ordered_libs:
+                    ordered_libs.append(cand)
+
+        for entry in all_lib_entries:
+            if entry not in ordered_libs:
+                ordered_libs.append(entry)
+
+        # Prioritize internal-dependencies.jar at the front of Class-Path (matching unifi10)
+        internal_entry = "BOOT-INF/lib/internal-dependencies.jar"
+        if internal_entry in ordered_libs:
+            ordered_libs.remove(internal_entry)
+            ordered_libs.insert(0, internal_entry)
+
+        local_dir = pathlib.Path(unifi_dir) / "lib/local"
+        local_dir.mkdir(parents=True, exist_ok=True)
+
+        cp_tokens = ["ace.jar"]
+        for entry in ordered_libs:
+            jar_name = entry.rsplit("/", 1)[-1]
+            if jar_name.startswith("spring-boot-jarmode-tools"):
+                continue
+            target_jar = local_dir / jar_name
+            with zf.open(entry, mode="r") as src, target_jar.open("wb") as dst:
+                shutil.copyfileobj(src, dst, length=512 * 1024)
+            os.chmod(target_jar, 0o644)
+            cp_tokens.append(f"./local/{jar_name}")
+
+        manifest_text = (
+            _wrap_manifest_header("Manifest-Version", "1.0")
+            + _wrap_manifest_header("Implementation-Vendor", "Ubiquiti Networks")
+            + _wrap_manifest_header("Implementation-Title", "UniFi")
+            + _wrap_manifest_header("Main-Class", "com.ubnt.ace.Launcher")
+            + _wrap_manifest_header("Class-Path", " ".join(cp_tokens))
+            + "\r\n"
+        )
+
+        tmp_thin = ace_path.with_name(f".ace.jar.thin.{os.getpid()}")
+        try:
+            with zipfile.ZipFile(tmp_thin, mode="w", compression=zipfile.ZIP_DEFLATED) as out_zf:
+                out_zf.writestr("META-INF/MANIFEST.MF", manifest_text.encode("utf-8"))
+                for name in all_names:
+                    if name.startswith("BOOT-INF/classes/"):
+                        rel = name[len("BOOT-INF/classes/") :]
+                        if not rel or rel.endswith("/"):
+                            continue
+                        out_zf.writestr(rel, zf.read(name))
+                    elif (
+                        name.startswith("META-INF/")
+                        and name != "META-INF/MANIFEST.MF"
+                        and not name.endswith(("/", ".SF", ".DSA", ".RSA"))
+                    ):
+                        out_zf.writestr(name, zf.read(name))
+            os.chmod(tmp_thin, 0o644)
+            os.replace(tmp_thin, ace_path)
+        except BaseException:
+            tmp_thin.unlink(missing_ok=True)
+            raise
+
+    return True
+
+
 def extract_unifi_from_deb(deb_path: pathlib.Path, out_dir: pathlib.Path) -> pathlib.Path:
     """Extract usr/lib/unifi from a Debian .deb archive in pure Python without dpkg/binutils."""
     deb_path = pathlib.Path(deb_path)
@@ -264,6 +358,7 @@ def extract_unifi_from_deb(deb_path: pathlib.Path, out_dir: pathlib.Path) -> pat
         raise ValueError(f"{deb_path} did not contain a data.tar.* member")
     if not (out_dir / "lib/ace.jar").is_file():
         raise ValueError(f"Extracted {deb_path}, but lib/ace.jar was missing")
+    convert_fat_ace_jar_to_standalone(out_dir)
     return out_dir
 
 
@@ -321,6 +416,7 @@ def extract_unifi_from_uosserver(
 
     if not (out_dir / "lib/ace.jar").is_file():
         raise ValueError(f"Extracted {installer_path}, but lib/ace.jar was missing")
+    convert_fat_ace_jar_to_standalone(out_dir)
     return out_dir
 
 

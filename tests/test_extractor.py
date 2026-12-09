@@ -181,6 +181,52 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(uos["version"], "6.0.24")
         self.assertIn("6.0.24", uos["url"])
 
+    def test_convert_fat_ace_jar_to_standalone_thin_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            unifi_dir = pathlib.Path(td)
+            lib_dir = unifi_dir / "lib"
+            lib_dir.mkdir(parents=True)
+            fat_ace = lib_dir / "ace.jar"
+
+            with zipfile.ZipFile(fat_ace, mode="w") as zf:
+                zf.writestr(
+                    "META-INF/MANIFEST.MF",
+                    "Manifest-Version: 1.0\r\nMain-Class: org.springframework.boot.loader.launch.JarLauncher\r\n"
+                    "Start-Class: com.ubnt.ace.BootLauncher\r\n\r\n",
+                )
+                zf.writestr("BOOT-INF/classes/com/ubnt/ace/Launcher.class", b"\xca\xfe\xba\xbeLAUNCHER")
+                zf.writestr("BOOT-INF/classes/system.properties", b"version=11.1.61\n")
+                zf.writestr(
+                    "BOOT-INF/classpath.idx",
+                    '- "BOOT-INF/lib/tomcat-embed-core-10.1.59.jar"\n'
+                    '- "BOOT-INF/lib/internal-dependencies.jar"\n',
+                )
+                zf.writestr("BOOT-INF/lib/tomcat-embed-core-10.1.59.jar", b"PK_TOMCAT_JAR")
+                zf.writestr("BOOT-INF/lib/internal-dependencies.jar", b"PK_INTERNAL_JAR")
+                zf.writestr("org/springframework/boot/loader/launch/JarLauncher.class", b"LOADER")
+
+            rex.convert_fat_ace_jar_to_standalone(unifi_dir)
+
+            self.assertEqual((lib_dir / "local/tomcat-embed-core-10.1.59.jar").read_bytes(), b"PK_TOMCAT_JAR")
+            self.assertEqual((lib_dir / "local/internal-dependencies.jar").read_bytes(), b"PK_INTERNAL_JAR")
+
+            with zipfile.ZipFile(fat_ace, mode="r") as thin:
+                names = set(thin.namelist())
+                self.assertIn("com/ubnt/ace/Launcher.class", names)
+                self.assertIn("system.properties", names)
+                self.assertFalse(any(n.startswith("BOOT-INF/") for n in names))
+                raw_mf = thin.read("META-INF/MANIFEST.MF").decode("utf-8")
+
+            for raw_line in raw_mf.split("\r\n"):
+                self.assertLessEqual(len(raw_line.encode("utf-8")), 72)
+
+            unfolded = raw_mf.replace("\r\n ", "")
+            self.assertIn("Main-Class: com.ubnt.ace.Launcher\r\n", unfolded)
+            self.assertIn(
+                "Class-Path: ace.jar ./local/internal-dependencies.jar ./local/tomcat-embed-core-10.1.59.jar\r\n",
+                unfolded,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

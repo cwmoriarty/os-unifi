@@ -130,7 +130,8 @@ cd "${APP_DIR}"
     --add-opens java.base/sun.security.util=ALL-UNNAMED \
     --add-opens java.base/java.io=ALL-UNNAMED \
     --add-opens java.rmi/sun.rmi.transport=ALL-UNNAMED \
-    -jar "${APP_DIR}/lib/ace.jar" start
+    -jar "${APP_DIR}/lib/ace.jar" \
+    start
 
 STATUS_JSON=""
 UP_OK=0
