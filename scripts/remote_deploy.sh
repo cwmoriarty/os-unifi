@@ -25,13 +25,20 @@ NEW_PKG="/var/tmp/os-unifi-${PKG_VERSION}.pkg"
 mkdir -p "${BACKUP_DIR}"
 echo "Saving rollback snapshot in ${BACKUP_DIR}..."
 
-for oldpkg in unifi9 unifi10 os-unifi-maxit os-unifi9-maxit os-unifi; do
+for oldpkg in unifi9 unifi10 unifi11 os-unifi-maxit os-unifi9-maxit os-unifi; do
     if pkg info -e "${oldpkg}" 2>/dev/null; then
         pkg create -o "${BACKUP_DIR}" "${oldpkg}" || true
     fi
 done
 
 service unifi stop >/dev/null 2>&1 || /usr/local/etc/rc.d/unifi onestop >/dev/null 2>&1 || true
+# Stop any orphaned mongod (ppid 1) left by a previous controller, then wait for it to exit.
+pkill -TERM -f 'mongod --dbpath /usr/local/share/java/unifi/data/db' >/dev/null 2>&1 || true
+i=0
+while [ $i -lt 60 ] && pgrep -f 'mongod --dbpath /usr/local/share/java/unifi/data/db' >/dev/null 2>&1; do
+    sleep 1
+    i=$((i + 1))
+done
 
 if [ -d /usr/local/share/java/unifi/data ]; then
     tar -C /usr/local/share/java/unifi -cf - data | zstd -q -o "${BACKUP_DIR}/unifi-data.tar.zst"
@@ -54,7 +61,7 @@ rollback() {
     exit 1
 }
 
-for conflict_pkg in os-unifi-maxit os-unifi9-maxit unifi10 unifi9; do
+for conflict_pkg in os-unifi-maxit os-unifi9-maxit unifi11 unifi10 unifi9; do
     if pkg info -e "${conflict_pkg}" 2>/dev/null; then
         pkg delete -fy "${conflict_pkg}"
     fi

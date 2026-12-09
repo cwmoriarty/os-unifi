@@ -25,6 +25,7 @@ class MvcAndRcTests(unittest.TestCase):
             "-Dorg.xerial.snappy.lib.name=libsnappyjava.so",
             "--add-opens java.base/java.time=ALL-UNNAMED",
             "-jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}",
+            "run/mongod.pid",
             "sync_props.py",
         ):
             self.assertIn(expected, body)

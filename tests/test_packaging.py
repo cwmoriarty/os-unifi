@@ -47,7 +47,7 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(manifest["name"], "os-unifi")
             self.assertEqual(manifest["version"], "11.1.61")
             self.assertEqual(manifest["origin"], "opnsense/os-unifi")
-            for conflict in ("unifi9", "unifi10", "os-unifi-maxit", "os-unifi9-maxit"):
+            for conflict in ("unifi9", "unifi10", "unifi11", "os-unifi-maxit", "os-unifi9-maxit"):
                 self.assertIn(conflict, manifest["conflicts"])
             for dep in ("openjdk25", "mongodb70", "snappyjava", "python313", "py313-pymongo"):
                 self.assertIn(dep, manifest["deps"])
