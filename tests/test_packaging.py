@@ -75,6 +75,25 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue(hp.is_file(), f"Missing {hook}")
                 subprocess.run(["/bin/sh", "-n", str(hp)], check=True)
 
+            # Also verify relative --unifi-build and --stage-dir paths (as invoked by Makefile)
+            subprocess.run(
+                [
+                    "/bin/sh",
+                    str(stage_script),
+                    "--repo-root",
+                    str(REPO_ROOT),
+                    "--unifi-build",
+                    "build_unifi",
+                    "--stage-dir",
+                    "rel_stage",
+                    "--version",
+                    "11.1.61",
+                ],
+                cwd=str(tmp),
+                check=True,
+            )
+            self.assertTrue((tmp / "rel_stage/+MANIFEST").is_file())
+
     def test_remote_scripts_pass_shell_syntax_check(self) -> None:
         for rel in ("scripts/remote_verify.sh", "scripts/remote_deploy.sh"):
             p = REPO_ROOT / rel

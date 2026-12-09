@@ -19,6 +19,9 @@ done
 
 [ -n "${UNIFI_BUILD}" ] || UNIFI_BUILD="${REPO_ROOT}/build/unifi"
 [ -n "${STAGE_DIR}" ] || STAGE_DIR="${REPO_ROOT}/stage"
+case "${REPO_ROOT}" in /*) ;; *) REPO_ROOT="$(pwd)/${REPO_ROOT}" ;; esac
+case "${UNIFI_BUILD}" in /*) ;; *) UNIFI_BUILD="$(pwd)/${UNIFI_BUILD}" ;; esac
+case "${STAGE_DIR}" in /*) ;; *) STAGE_DIR="$(pwd)/${STAGE_DIR}" ;; esac
 if [ -z "${PKG_VERSION}" ]; then
     PKG_VERSION=$(python3 "${REPO_ROOT}/scripts/resolve_and_extract.py" print-version --distinfo "${REPO_ROOT}/distinfo.json")
 fi
