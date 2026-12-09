@@ -67,7 +67,7 @@ find "${STAGE_DIR}/usr" \( -name "__pycache__" -o -name "*.pyc" -o -name ".DS_St
 # OPNsense firmware plugin metadata descriptor
 cat > "${STAGE_DIR}/usr/local/opnsense/version/unifi" <<EOF
 {
-    "product_id": "os-unifi",
+    "product_id": "os-unifi-cwmoriarty",
     "product_version": "${PKG_VERSION}",
     "product_name": "UniFi Network",
     "product_ABI": "27.1"
@@ -116,7 +116,7 @@ if [ -x /usr/local/etc/rc.d/unifi ]; then
     /usr/local/etc/rc.d/unifi onestop >/dev/null 2>&1 || true
 fi
 rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
-echo "os-unifi: controller data preserved at /usr/local/share/java/unifi/data"
+echo "os-unifi-cwmoriarty: controller data preserved at /usr/local/share/java/unifi/data"
 exit 0
 EOF
 chmod 0755 "${STAGE_DIR}/+PRE_DEINSTALL"
@@ -164,9 +164,9 @@ post_install = (stage_dir / "+POST_INSTALL").read_text(encoding="utf-8")
 pre_deinstall = (stage_dir / "+PRE_DEINSTALL").read_text(encoding="utf-8")
 
 manifest = {
-    "name": "os-unifi",
+    "name": "os-unifi-cwmoriarty",
     "version": pkg_version,
-    "origin": "opnsense/os-unifi",
+    "origin": "opnsense/os-unifi-cwmoriarty",
     "comment": "UniFi Network 11+ Controller Service and Weekly Scheduler",
     "desc": desc,
     "maintainer": "cwm@cwmoriarty.com",
@@ -187,4 +187,4 @@ manifest = {
 (stage_dir / "+MANIFEST").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 PY
 
-echo "Staged os-unifi-${PKG_VERSION} in ${STAGE_DIR}"
+echo "Staged os-unifi-cwmoriarty-${PKG_VERSION} in ${STAGE_DIR}"

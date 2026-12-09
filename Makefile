@@ -8,7 +8,8 @@ DIST_DIR ?= dist
 PKG_FORMAT ?= tzst
 
 VERSION := $(shell $(PYTHON) scripts/resolve_and_extract.py print-version --distinfo $(DISTINFO))
-PKG_FILE := $(DIST_DIR)/os-unifi-$(VERSION).pkg
+PKG_NAME := os-unifi-cwmoriarty
+PKG_FILE := $(DIST_DIR)/$(PKG_NAME)-$(VERSION).pkg
 
 .PHONY: all test fetch extract stage package package-remote verify-remote deploy update-distinfo clean
 
@@ -43,11 +44,11 @@ package: stage
 
 package-remote: stage
 	mkdir -p "$(DIST_DIR)"
-	@echo "==> Creating FreeBSD package os-unifi-$(VERSION).pkg via $(HOST)..."
+	@echo "==> Creating FreeBSD package $(PKG_NAME)-$(VERSION).pkg via $(HOST)..."
 	ssh -o BatchMode=yes $(HOST) '/bin/sh -c "rm -rf /var/tmp/os-unifi-pkgbuild && mkdir -p /var/tmp/os-unifi-pkgbuild/stage /var/tmp/os-unifi-pkgbuild/dist"'
 	COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$(STAGE_DIR)" -cf - . | \
-		ssh -o BatchMode=yes $(HOST) '/bin/sh -c "tar -C /var/tmp/os-unifi-pkgbuild/stage --no-xattrs -xf - && pkg create -f $(PKG_FORMAT) -m /var/tmp/os-unifi-pkgbuild/stage -r /var/tmp/os-unifi-pkgbuild/stage -p /var/tmp/os-unifi-pkgbuild/stage/plist -o /var/tmp/os-unifi-pkgbuild/dist && pkg info -d -C -F /var/tmp/os-unifi-pkgbuild/dist/os-unifi-$(VERSION).pkg"'
-	scp -q "$(HOST):/var/tmp/os-unifi-pkgbuild/dist/os-unifi-$(VERSION).pkg" "$(PKG_FILE)"
+		ssh -o BatchMode=yes $(HOST) '/bin/sh -c "tar -C /var/tmp/os-unifi-pkgbuild/stage --no-xattrs -xf - && pkg create -f $(PKG_FORMAT) -m /var/tmp/os-unifi-pkgbuild/stage -r /var/tmp/os-unifi-pkgbuild/stage -p /var/tmp/os-unifi-pkgbuild/stage/plist -o /var/tmp/os-unifi-pkgbuild/dist && pkg info -d -C -F /var/tmp/os-unifi-pkgbuild/dist/$(PKG_NAME)-$(VERSION).pkg"'
+	scp -q "$(HOST):/var/tmp/os-unifi-pkgbuild/dist/$(PKG_NAME)-$(VERSION).pkg" "$(PKG_FILE)"
 	ssh -o BatchMode=yes $(HOST) '/bin/sh -c "rm -rf /var/tmp/os-unifi-pkgbuild"'
 	@ls -lh "$(PKG_FILE)"
 

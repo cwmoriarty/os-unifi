@@ -44,9 +44,9 @@ class PackagingTests(unittest.TestCase):
             )
 
             manifest = json.loads((stage_dir / "+MANIFEST").read_text(encoding="utf-8"))
-            self.assertEqual(manifest["name"], "os-unifi")
+            self.assertEqual(manifest["name"], "os-unifi-cwmoriarty")
             self.assertEqual(manifest["version"], "11.1.61")
-            self.assertEqual(manifest["origin"], "opnsense/os-unifi")
+            self.assertEqual(manifest["origin"], "opnsense/os-unifi-cwmoriarty")
             self.assertNotIn("conflicts", manifest)
             for dep in ("openjdk25", "mongodb70", "snappyjava", "python313", "py313-pymongo"):
                 self.assertIn(dep, manifest["deps"])

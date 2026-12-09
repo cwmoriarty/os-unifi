@@ -13,7 +13,10 @@ if [ -z "$ver" ] && [ -f "${BASEDIR}/webapps/ROOT/app-unifi/package.json" ]; the
 fi
 
 if [ -z "$ver" ] && [ "${UNIFI_SKIP_PKG:-0}" != "1" ] && [ -x /usr/local/sbin/pkg ]; then
-    ver=$(/usr/local/sbin/pkg query '%v' os-unifi 2>/dev/null | head -n 1 | sed -E 's/[_,].*//')
+    ver=$(/usr/local/sbin/pkg query '%v' os-unifi-cwmoriarty 2>/dev/null | head -n 1 | sed -E 's/[_,].*//')
+    if [ -z "$ver" ]; then
+        ver=$(/usr/local/sbin/pkg query '%v' os-unifi 2>/dev/null | head -n 1 | sed -E 's/[_,].*//')
+    fi
     if [ -z "$ver" ]; then
         ver=$(/usr/local/sbin/pkg query '%v' -g 'unifi[0-9]*' 2>/dev/null | head -n 1 | sed -E 's/[_,].*//')
     fi

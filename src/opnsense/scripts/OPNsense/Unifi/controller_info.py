@@ -87,6 +87,7 @@ def detect_version(basedir: Path, skip_pkg: bool = False, skip_http: bool = Fals
 
     if not skip_pkg and os.access("/usr/local/sbin/pkg", os.X_OK):
         for args in (
+            ["/usr/local/sbin/pkg", "query", "%v", "os-unifi-cwmoriarty"],
             ["/usr/local/sbin/pkg", "query", "%v", "os-unifi"],
             ["/usr/local/sbin/pkg", "query", "%v", "-g", "unifi[0-9]*"],
         ):
