@@ -1,0 +1,81 @@
+<model>
+    <mount>//OPNsense/unifi/general</mount>
+    <description>UniFi Network general configuration</description>
+    <version>1.1.0</version>
+    <items>
+        <enabled type="BooleanField">
+            <default>0</default>
+            <Required>Y</Required>
+        </enabled>
+        <scheduler_enabled type="BooleanField">
+            <default>0</default>
+            <Required>Y</Required>
+        </scheduler_enabled>
+        <schedule_mode type="OptionField">
+            <default>weekly_grid</default>
+            <Required>Y</Required>
+            <OptionValues>
+                <weekly_grid>Weekly 7x24 Grid</weekly_grid>
+                <daily_window>Daily Start/Stop Window</daily_window>
+            </OptionValues>
+        </schedule_mode>
+        <weekly_bitmap type="TextField">
+            <default>001100000000000000000000,001100000000000000000000,001100000000000000000000,001100000000000000000000,001100000000000000000000,001100000000000000000000,001100000000000000000000</default>
+            <Required>N</Required>
+        </weekly_bitmap>
+        <schedule_start_hour type="TextField">
+            <default>02:00</default>
+            <Required>N</Required>
+        </schedule_start_hour>
+        <schedule_stop_hour type="TextField">
+            <default>04:00</default>
+            <Required>N</Required>
+        </schedule_stop_hour>
+        <days_mon type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_mon>
+        <days_tue type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_tue>
+        <days_wed type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_wed>
+        <days_thu type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_thu>
+        <days_fri type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_fri>
+        <days_sat type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_sat>
+        <days_sun type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </days_sun>
+        <jvm_max_heap type="IntegerField">
+            <default>1024</default>
+            <MinimumValue>256</MinimumValue>
+            <MaximumValue>16384</MaximumValue>
+            <Required>N</Required>
+        </jvm_max_heap>
+        <mongo_quiet type="BooleanField">
+            <default>1</default>
+            <Required>Y</Required>
+        </mongo_quiet>
+        <port_inform type="PortField">
+            <default>8080</default>
+            <Required>N</Required>
+        </port_inform>
+        <port_gui type="PortField">
+            <default>8443</default>
+            <Required>N</Required>
+        </port_gui>
+    </items>
+</model>

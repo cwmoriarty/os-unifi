@@ -1,0 +1,104 @@
+#!/bin/sh
+#
+# PROVIDE: unifi
+# REQUIRE: LOGIN
+# KEYWORD: shutdown
+#
+# Configuration variables in /etc/rc.conf or /etc/rc.conf.d/unifi:
+#   unifi_enable="YES"
+#   unifi_user="unifi"
+#   unifi_group="wheel"
+#   unifi_chdir="/usr/local/share/java/unifi"
+#   unifi_java_home="/usr/local/openjdk25"
+#   unifi_javaflags="-Xmx1024M"
+
+. /etc/rc.subr
+
+name=unifi
+rcvar=unifi_enable
+
+load_rc_config ${name}
+
+: ${unifi_enable:="NO"}
+: ${unifi_user:="unifi"}
+: ${unifi_group:="wheel"}
+: ${unifi_chdir:="/usr/local/share/java/unifi"}
+: ${unifi_java_home:="/usr/local/openjdk25"}
+: ${unifi_javaflags:="-Xmx1024M -XX:+UseParallelGC"}
+: ${unifi_launcher_args:="start"}
+
+pidfile="/var/run/unifi/${name}.pid"
+procname="${unifi_java_home}/bin/java"
+command="/usr/sbin/daemon"
+
+_unifi_core_jvm_opts="-Dfile.encoding=UTF-8 \
+	-Djava.awt.headless=true \
+	-Djava.net.preferIPv4Stack=false \
+	-Dapple.awt.UIElement=true \
+	-Dunifi.core.enabled=false \
+	-Dunifi.mongodb.service.enabled=false \
+	-Dunifi.rmq.enabled=false \
+	-Dunifi.active.db.mode=mongo \
+	-Dorg.xerial.snappy.lib.path=/usr/local/lib \
+	-Dorg.xerial.snappy.lib.name=libsnappyjava.so \
+	--add-opens java.base/java.lang=ALL-UNNAMED \
+	--add-opens java.base/java.time=ALL-UNNAMED \
+	--add-opens java.base/sun.security.util=ALL-UNNAMED \
+	--add-opens java.base/java.io=ALL-UNNAMED \
+	--add-opens java.rmi/sun.rmi.transport=ALL-UNNAMED"
+
+command_args="-f -p ${pidfile} ${procname} ${_unifi_core_jvm_opts} ${unifi_javaflags} -jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}"
+
+start_precmd="unifi_start_precmd"
+stop_precmd="unifi_stop_precmd"
+stop_postcmd="unifi_stop_postcmd"
+
+unifi_start_precmd()
+{
+	if [ ! -d /var/run/unifi ]; then
+		install -d -o "${unifi_user}" -g "${unifi_group}" -m 0755 /var/run/unifi
+	fi
+	for sub in data logs run work; do
+		if [ ! -d "${unifi_chdir}/${sub}" ]; then
+			install -d -o "${unifi_user}" -g "${unifi_group}" -m 0750 "${unifi_chdir}/${sub}"
+		fi
+	done
+	if [ -x /usr/local/opnsense/scripts/OPNsense/Unifi/sync_props.py ] && [ -f /conf/config.xml ]; then
+		/usr/local/bin/python3 /usr/local/opnsense/scripts/OPNsense/Unifi/sync_props.py \
+			--data-dir "${unifi_chdir}/data" \
+			--from-config /conf/config.xml >/dev/null 2>&1 || true
+		if [ -f "${unifi_chdir}/data/system.properties" ]; then
+			chown "${unifi_user}:${unifi_group}" "${unifi_chdir}/data/system.properties" 2>/dev/null || true
+		fi
+	fi
+}
+
+unifi_stop_precmd()
+{
+	_UNIFI_CHILDREN=""
+	if [ -r "${pidfile}" ]; then
+		_UNIFIPID=$(check_pidfile "${pidfile}" "${procname}")
+		if [ -n "${_UNIFIPID}" ]; then
+			_UNIFI_CHILDREN=$(pgrep -P "${_UNIFIPID}" 2>/dev/null || true)
+		fi
+	fi
+}
+
+unifi_stop_postcmd()
+{
+	if [ -n "${_UNIFI_CHILDREN}" ]; then
+		_ALIVE=""
+		for _cpid in ${_UNIFI_CHILDREN}; do
+			if kill -0 "${_cpid}" 2>/dev/null; then
+				_ALIVE="${_ALIVE} ${_cpid}"
+			fi
+		done
+		if [ -n "${_ALIVE}" ]; then
+			kill -TERM ${_ALIVE} 2>/dev/null || true
+			wait_for_pids ${_ALIVE}
+		fi
+	fi
+	rm -f "${pidfile}"
+}
+
+run_rc_command "$1"
