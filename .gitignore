@@ -1,0 +1,8 @@
+cache/
+build/
+stage/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+.superpowers/

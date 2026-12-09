@@ -1,0 +1,4 @@
+Self-contained OPNsense service package and WebGUI for Ubiquiti UniFi Network
+Application 11+. Extracts the UniFi Network Java 25 runtime from Ubiquiti's
+UniFi OS package stream, runs it natively on FreeBSD OpenJDK 25 and MongoDB 7.0,
+and adds an OPNsense management page with a 7x24 weekly cron scheduler.
