@@ -27,7 +27,7 @@ echo "Saving rollback snapshot in ${BACKUP_DIR}..."
 
 for oldpkg in unifi9 unifi10 unifi11 os-unifi-maxit os-unifi9-maxit os-unifi; do
     if pkg info -e "${oldpkg}" 2>/dev/null; then
-        pkg create -o "${BACKUP_DIR}" "${oldpkg}" || true
+        pkg create -f tzst -o "${BACKUP_DIR}" "${oldpkg}" || true
     fi
 done
 

@@ -177,7 +177,6 @@ manifest = {
     "flatsize": flatsize,
     "licenselogic": "single",
     "licenses": ["BSD2CLAUSE"],
-    "conflicts": ["unifi9", "unifi10", "unifi11", "os-unifi-maxit", "os-unifi9-maxit"],
     "deps": default_deps,
     "scripts": {
         "post-install": post_install,
