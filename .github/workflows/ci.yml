@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+
+      - name: Shell syntax checks
+        run: |
+          sh -n install.sh
+          sh -n rc.d/unifi
+          sh -n scripts/stage_tree.sh
+          sh -n scripts/remote_deploy.sh
+          sh -n scripts/remote_verify.sh
+          sh -n src/opnsense/scripts/OPNsense/Unifi/version.sh
+          sh -n src/opnsense/scripts/OPNsense/Unifi/upgrade.sh
+
+      - name: Python unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: PHP lint and cron tests
+        run: |
+          find src -name '*.php' -o -name '*.inc' | xargs -n 1 php -l
+          php tests/test_unifi_inc.php

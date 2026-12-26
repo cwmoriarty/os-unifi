@@ -1,0 +1,58 @@
+name: Ubiquiti Release Watcher
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check Ubiquiti feed and update distinfo.json
+        id: check
+        run: |
+          OLD_VER=$(python3 scripts/resolve_and_extract.py print-version --distinfo distinfo.json)
+          python3 scripts/resolve_and_extract.py update-distinfo --distinfo distinfo.json
+          NEW_VER=$(python3 scripts/resolve_and_extract.py print-version --distinfo distinfo.json)
+          echo "old_ver=${OLD_VER}" >> "$GITHUB_OUTPUT"
+          echo "new_ver=${NEW_VER}" >> "$GITHUB_OUTPUT"
+          if git diff --quiet distinfo.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests on updated distinfo
+        if: steps.check.outputs.changed == 'true'
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Open PR for new UniFi release
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NEW_VER="${{ steps.check.outputs.new_ver }}"
+          BRANCH="bump/unifi-${NEW_VER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${BRANCH}"
+          git add distinfo.json
+          git commit -m "chore: bump UniFi Network to ${NEW_VER}"
+          git push -u origin "${BRANCH}" --force
+          gh pr create \
+            --title "Bump UniFi Network to ${NEW_VER}" \
+            --body "Automated update of \`distinfo.json\` from Ubiquiti's official release feed (\`${{ steps.check.outputs.old_ver }}\` -> \`${NEW_VER}\`)." \
+            --head "${BRANCH}" \
+            --base main || true

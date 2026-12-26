@@ -99,7 +99,7 @@ if [ ! -d /var/run/unifi ]; then
     install -d -o unifi -g unifi -m 0755 /var/run/unifi
 fi
 
-rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
+rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json /usr/local/share/java/unifi/work/unifi-appcds.jsa
 if [ -x /usr/sbin/service ]; then
     /usr/sbin/service configd restart >/dev/null 2>&1 || true
 fi
@@ -115,7 +115,7 @@ cat > "${STAGE_DIR}/+PRE_DEINSTALL" <<'EOF'
 if [ -x /usr/local/etc/rc.d/unifi ]; then
     /usr/local/etc/rc.d/unifi onestop >/dev/null 2>&1 || true
 fi
-rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
+rm -f /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json /usr/local/share/java/unifi/work/unifi-appcds.jsa
 echo "os-unifi-cwmoriarty: controller data preserved at /usr/local/share/java/unifi/data"
 exit 0
 EOF

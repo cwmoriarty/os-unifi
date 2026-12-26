@@ -11,7 +11,7 @@ VERSION := $(shell $(PYTHON) scripts/resolve_and_extract.py print-version --dist
 PKG_NAME := os-unifi-cwmoriarty
 PKG_FILE := $(DIST_DIR)/$(PKG_NAME)-$(VERSION).pkg
 
-.PHONY: all test fetch extract stage package package-remote verify-remote deploy update-distinfo clean
+.PHONY: all test fetch extract stage package package-remote verify-remote deploy deploy-fast update-distinfo clean
 
 all: package
 
@@ -57,6 +57,12 @@ verify-remote: extract
 
 deploy:
 	/bin/sh scripts/remote_deploy.sh "$(HOST)"
+
+deploy-fast:
+	@echo "==> Streaming source (~100 KB) and building/installing directly on $(HOST)..."
+	ssh -o BatchMode=yes $(HOST) '/bin/sh -c "rm -rf /var/tmp/os-unifi-fast && mkdir -p /var/tmp/os-unifi-fast"'
+	COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf - distinfo.json install.sh pkg-descr rc.d scripts src | \
+		ssh -o BatchMode=yes $(HOST) '/bin/sh -c "tar -C /var/tmp/os-unifi-fast --no-xattrs -xf - && /bin/sh /var/tmp/os-unifi-fast/install.sh --src /var/tmp/os-unifi-fast && rm -rf /var/tmp/os-unifi-fast"'
 
 clean:
 	rm -rf "$(BUILD_DIR)" "$(STAGE_DIR)" "$(DIST_DIR)"

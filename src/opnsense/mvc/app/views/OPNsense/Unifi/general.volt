@@ -242,6 +242,9 @@
                 </div>
             </div>
             <div class="modal-footer">
+                <button type="button" class="btn btn-success" id="os_unifi_modal_upgrade" style="display: none;">
+                    <i class="fa fa-arrow-circle-up"></i> {{ lang._('Upgrade Now') }} <i id="os_unifi_upgrade_progress"></i>
+                </button>
                 <button type="button" class="btn btn-default" id="os_unifi_modal_recheck">
                     <i class="fa fa-refresh"></i> {{ lang._('Check Again') }}
                 </button>
@@ -395,18 +398,40 @@
 
                 if (data.update_available) {
                     banner.text('{{ lang._("Newer version available:") }} ' + data.latest_version);
+                    $('#os_unifi_modal_upgrade').show();
                 } else {
                     banner.addClass('is-ok');
                     banner.text('{{ lang._("Up to date.") }}');
+                    $('#os_unifi_modal_upgrade').hide();
                 }
             });
         }
 
         statusRow.find('[data-role="unifi-check-versions"]').on('click', function () {
+            $('#os_unifi_modal_upgrade').hide();
             $('#os_unifi_version_modal').modal('show');
             runVersionCheck();
         });
         $('#os_unifi_modal_recheck').on('click', runVersionCheck);
+        $('#os_unifi_modal_upgrade').on('click', function () {
+            var btn = $(this);
+            btn.prop('disabled', true);
+            $('#os_unifi_modal_recheck').prop('disabled', true);
+            $('#os_unifi_upgrade_progress').addClass('fa fa-spinner fa-pulse');
+            $('#os_unifi_modal_banner').removeClass('is-ok').text('{{ lang._("Upgrading UniFi Network Application...") }}');
+            ajaxCall('/api/unifi/service/upgrade', {}, function (data, status) {
+                $('#os_unifi_upgrade_progress').removeClass('fa fa-spinner fa-pulse');
+                btn.prop('disabled', false);
+                $('#os_unifi_modal_recheck').prop('disabled', false);
+                if (status === 'success' && data && data.status === 'ok') {
+                    $('#os_unifi_modal_banner').addClass('is-ok').text(data.response || '{{ lang._("Upgrade complete.") }}');
+                    btn.hide();
+                    refreshControllerStatus();
+                } else {
+                    $('#os_unifi_modal_banner').text((data && data.response) ? data.response : '{{ lang._("Upgrade failed.") }}');
+                }
+            });
+        });
 
         refreshControllerStatus();
 

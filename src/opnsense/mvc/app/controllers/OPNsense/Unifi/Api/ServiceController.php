@@ -103,4 +103,18 @@ class ServiceController extends ApiMutableServiceControllerBase
             'release_url' => 'https://community.ui.com/releases',
         );
     }
+
+    public function upgradeAction()
+    {
+        if ($this->request->isPost()) {
+            $backend = new Backend();
+            $response = trim($backend->configdRun('unifi upgrade'));
+            $ok = stripos($response, 'Upgrade complete') !== false;
+            return array(
+                'status' => $ok ? 'ok' : 'failed',
+                'response' => $response,
+            );
+        }
+        return array('status' => 'failed');
+    }
 }

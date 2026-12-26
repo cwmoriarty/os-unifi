@@ -24,7 +24,9 @@ load_rc_config ${name}
 : ${unifi_group:="unifi"}
 : ${unifi_chdir:="/usr/local/share/java/unifi"}
 : ${unifi_java_home:="/usr/local/openjdk25"}
-: ${unifi_javaflags:="-Xmx1024M -XX:+UseParallelGC"}
+: ${unifi_javaflags:="-Xms256M -Xmx1024M -XX:+UseParallelGC"}
+: ${unifi_appcds_enable:="YES"}
+: ${unifi_appcds_file:="${unifi_chdir}/work/unifi-appcds.jsa"}
 : ${unifi_launcher_args:="start"}
 
 pidfile="/var/run/unifi/${name}.pid"
@@ -34,6 +36,7 @@ command="/usr/sbin/daemon"
 _unifi_core_jvm_opts="-Dfile.encoding=UTF-8 \
 	-Djava.awt.headless=true \
 	-Djava.net.preferIPv4Stack=false \
+	-Djava.security.egd=file:/dev/urandom \
 	-Dapple.awt.UIElement=true \
 	-Dunifi.core.enabled=false \
 	-Dunifi.mongodb.service.enabled=false \
@@ -47,7 +50,16 @@ _unifi_core_jvm_opts="-Dfile.encoding=UTF-8 \
 	--add-opens java.base/java.io=ALL-UNNAMED \
 	--add-opens java.rmi/sun.rmi.transport=ALL-UNNAMED"
 
-command_args="-f -p ${pidfile} ${procname} ${_unifi_core_jvm_opts} ${unifi_javaflags} -jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}"
+_unifi_cds_opts=""
+if checkyesno unifi_appcds_enable; then
+	if [ -r "${unifi_appcds_file}" ] && [ -s "${unifi_appcds_file}" ]; then
+		_unifi_cds_opts="-Xshare:auto -XX:SharedArchiveFile=${unifi_appcds_file}"
+	else
+		_unifi_cds_opts="-XX:ArchiveClassesAtExit=${unifi_appcds_file}"
+	fi
+fi
+
+command_args="-f -p ${pidfile} ${procname} ${_unifi_core_jvm_opts} ${_unifi_cds_opts} ${unifi_javaflags} -jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}"
 
 start_precmd="unifi_start_precmd"
 stop_precmd="unifi_stop_precmd"
