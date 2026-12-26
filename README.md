@@ -1,37 +1,41 @@
-# `os-unifi` — UniFi Network Controller >11 Service and Scheduler for OPNsense
+# os-unifi-cwmoriarty
 
-Single-package OPNsense service (`os-unifi`) for Ubiquiti UniFi Network Application `11.1.61`+.
+Self-contained OPNsense community package hosting Ubiquiti UniFi Network Application `11.1.61+` natively on FreeBSD (`openjdk25` + `mongodb70` + `snappyjava`, no Linuxulator, no PostgreSQL, no `unifi-core` / port `443`).
 
-Starting with UniFi Network 11, Ubiquiti retired the legacy standalone `unifi_sysvinit_all.deb` package in favor of UniFi OS Server (`uosserver` 6.0+) and UniFi OS Debian 13 packages (`uos-deb13`). `os-unifi` extracts the Java 25 Spring Boot runtime (`ace.jar` + web assets) directly in userspace, runs it natively on FreeBSD's `openjdk25` + `mongodb70` + `snappyjava` (no Linux binary emulation), and bundles an OPNsense WebGUI (`Services → UniFi Network`) with an interactive 7×24 weekly cron scheduler.
-
-## Build & Verification Targets
+## Quick Install (on OPNsense as root)
 
 ```sh
-# Run local Python unit tests + OPNsense PHP cron/lint tests
-make test
+fetch -o - https://raw.githubusercontent.com/cwmoriarty/os-unifi/main/install.sh | sh
+```
 
-# Fetch and SHA256-verify Ubiquiti's 11.1.61 payload and extract build/unifi/
-make extract
+To pin a specific release tag:
 
-# Or extract directly from a UniFi OS Server 6.0.24+ Linux ELF+ZIP binary:
-make extract UOS_INSTALLER=/path/to/uosserver-linux-x64-6.0.24
+```sh
+OS_UNIFI_REF=v11.1.61 fetch -o - https://raw.githubusercontent.com/cwmoriarty/os-unifi/v11.1.61/install.sh | sh
+```
 
-# Non-disruptive cloned-DB sandbox check on 10.0.0.1 (ports 18080/18443/27118)
-make verify-remote HOST=root@10.0.0.1
+To upgrade in place to the latest Ubiquiti release (with automatic `data/` backup and rollback on health-check failure):
 
-# Build dist/os-unifi-11.1.61.pkg (natively on FreeBSD, or remotely via OPNsense)
-make package-remote HOST=root@10.0.0.1
-
-# Cut over live on OPNsense (backs up old packages + data/ and auto-rolls back on error)
-make deploy HOST=root@10.0.0.1
-
-# Bump distinfo.json when Ubiquiti publishes a newer 11.x release
-make update-distinfo
+```sh
+fetch -o - https://raw.githubusercontent.com/cwmoriarty/os-unifi/main/install.sh | sh -s -- --upgrade
 ```
 
 ## Features
 
-- **UOS Payload Extraction:** Pure-Python `ar` + `tar.xz` `.deb` unpacker (`fw-update.ui.com` `product=unifi`, `uos-deb13-amd64`) plus `uosserver` ELF+ZIP `image.tar` OCI layer unpacker with `.wh.*` whiteout handling.
-- **Native FreeBSD Service:** `/usr/local/etc/rc.d/unifi` launches `ace.jar` in standalone (`!unifi-os`, `mongo`) mode on `openjdk25` with FreeBSD's native `libsnappyjava.so` and `mongodb70`.
-- **Safe Data Preservation:** Preserves `/usr/local/share/java/unifi/data` and `//OPNsense/unifi/general` across upgrades from `unifi10` + `os-unifi-maxit`, and excludes `data/` from `plist` so package removal never deletes controller data.
-- **Weekly Cron Scheduler:** Interactive 7×24 drag-to-paint weekly grid (plus a minute-accurate Daily Window mode) that compiles active slots into OPNsense `autocron` jobs.
+- **UniFi Network 11+ Native FreeBSD Runtime:** Extracts Ubiquiti's `uos-deb13-amd64` `.deb` (with `uosserver` OCI whiteout fallback), strips Linux binaries, converts the Spring Boot fat `ace.jar` to a thin standalone layout (`Main-Class: com.ubnt.ace.Launcher` + `lib/local/*.jar`), and runs natively on FreeBSD.
+- **Fast Startup (JVM AppCDS):** Automatically creates a JVM Class Data Sharing archive (`work/unifi-appcds.jsa`) on first clean stop to speed up subsequent starts.
+- **OPNsense MVC WebGUI (`Services -> Unifi`):**
+  - **Controller Status:** Live running/stopped state, detected version, uptime, and a **(Check for new versions)** modal querying Ubiquiti's release feed with an async **Upgrade Now** button and live log output.
+  - **Weekly Cron Scheduler:** Interactive 7x24 drag-to-paint weekly grid and Daily Window (`HH:MM` + active days) modes compiled to OPNsense `autocron` start/stop jobs.
+  - **Maintenance:** Log truncation and MongoDB collection compaction.
+
+## Development & Fast Remote Deploy
+
+```sh
+make test
+make deploy-fast HOST=root@10.0.0.1
+```
+
+## Licensing & Redistribution
+
+This repository contains only BSD-2-Clause build scripts, FreeBSD `rc.d` configuration, and OPNsense MVC plugin code. Ubiquiti's proprietary UniFi binaries are never redistributed here; `install.sh` fetches them directly from Ubiquiti's official release servers on the user's firewall.

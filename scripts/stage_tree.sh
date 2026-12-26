@@ -64,13 +64,20 @@ chmod 0755 "${STAGE_DIR}/usr/local/opnsense/scripts/OPNsense/Unifi/"*
 # Remove any accidental __pycache__ or .DS_Store files from stage
 find "${STAGE_DIR}/usr" \( -name "__pycache__" -o -name "*.pyc" -o -name ".DS_Store" \) -exec rm -rf {} +
 
+# Detect OPNsense product_ABI dynamically (fallback 26.1)
+OPNSENSE_ABI="26.1"
+if command -v opnsense-version >/dev/null 2>&1; then
+    _detected_abi=$(opnsense-version -v 2>/dev/null | awk -F. '{print $1 "." $2}')
+    [ -n "${_detected_abi}" ] && OPNSENSE_ABI="${_detected_abi}"
+fi
+
 # OPNsense firmware plugin metadata descriptor
 cat > "${STAGE_DIR}/usr/local/opnsense/version/unifi" <<EOF
 {
     "product_id": "os-unifi-cwmoriarty",
     "product_version": "${PKG_VERSION}",
     "product_name": "UniFi Network",
-    "product_ABI": "27.1"
+    "product_ABI": "${OPNSENSE_ABI}"
 }
 EOF
 
@@ -163,6 +170,21 @@ desc = (repo_root / "pkg-descr").read_text(encoding="utf-8").strip()
 post_install = (stage_dir / "+POST_INSTALL").read_text(encoding="utf-8")
 pre_deinstall = (stage_dir / "+PRE_DEINSTALL").read_text(encoding="utf-8")
 
+abi = "FreeBSD:15:*"
+arch = "freebsd:15:*"
+if pathlib.Path("/usr/local/sbin/pkg").is_file():
+    res = subprocess.run(
+        ["/usr/local/sbin/pkg", "config", "ABI"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        raw_abi = res.stdout.strip()
+        parts = raw_abi.split(":")
+        if len(parts) >= 2:
+            abi = f"{parts[0]}:{parts[1]}:*"
+            arch = f"{parts[0].lower()}:{parts[1]}:*"
+
 manifest = {
     "name": "os-unifi-cwmoriarty",
     "version": pkg_version,
@@ -171,8 +193,8 @@ manifest = {
     "desc": desc,
     "maintainer": "cwm@cwmoriarty.com",
     "www": "https://ui.com",
-    "abi": "FreeBSD:15:*",
-    "arch": "freebsd:15:*",
+    "abi": abi,
+    "arch": arch,
     "prefix": "/usr/local",
     "flatsize": flatsize,
     "licenselogic": "single",

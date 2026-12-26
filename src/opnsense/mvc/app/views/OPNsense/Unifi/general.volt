@@ -239,6 +239,7 @@
                             </tr>
                         </tbody>
                     </table>
+                    <pre id="os_unifi_upgrade_log" class="os-unifi-cron-box" style="display: none; max-height: 180px; overflow-y: auto;"></pre>
                 </div>
             </div>
             <div class="modal-footer">
@@ -407,11 +408,46 @@
             });
         }
 
+        var upgradePollTimer = null;
+        function stopUpgradePolling() {
+            if (upgradePollTimer) {
+                clearInterval(upgradePollTimer);
+                upgradePollTimer = null;
+            }
+        }
+        function pollUpgradeStatus() {
+            ajaxGet('/api/unifi/service/upgradeStatus', {}, function (data, status) {
+                if (status !== 'success' || !data) return;
+                var logEl = $('#os_unifi_upgrade_log');
+                if (data.log) {
+                    logEl.text(data.log).show();
+                    logEl.scrollTop(logEl[0].scrollHeight);
+                }
+                if (data.state === 'done') {
+                    stopUpgradePolling();
+                    $('#os_unifi_upgrade_progress').removeClass('fa fa-spinner fa-pulse');
+                    $('#os_unifi_modal_upgrade').prop('disabled', false).hide();
+                    $('#os_unifi_modal_recheck').prop('disabled', false);
+                    $('#os_unifi_modal_banner').addClass('is-ok').text('{{ lang._("Upgrade complete.") }}');
+                    refreshControllerStatus();
+                } else if (data.state === 'failed') {
+                    stopUpgradePolling();
+                    $('#os_unifi_upgrade_progress').removeClass('fa fa-spinner fa-pulse');
+                    $('#os_unifi_modal_upgrade').prop('disabled', false);
+                    $('#os_unifi_modal_recheck').prop('disabled', false);
+                    $('#os_unifi_modal_banner').removeClass('is-ok').text('{{ lang._("Upgrade failed. Previous version restored if backup existed.") }}');
+                }
+            });
+        }
+
         statusRow.find('[data-role="unifi-check-versions"]').on('click', function () {
+            stopUpgradePolling();
             $('#os_unifi_modal_upgrade').hide();
+            $('#os_unifi_upgrade_log').hide().text('');
             $('#os_unifi_version_modal').modal('show');
             runVersionCheck();
         });
+        $('#os_unifi_version_modal').on('hidden.bs.modal', stopUpgradePolling);
         $('#os_unifi_modal_recheck').on('click', runVersionCheck);
         $('#os_unifi_modal_upgrade').on('click', function () {
             var btn = $(this);
@@ -419,16 +455,17 @@
             $('#os_unifi_modal_recheck').prop('disabled', true);
             $('#os_unifi_upgrade_progress').addClass('fa fa-spinner fa-pulse');
             $('#os_unifi_modal_banner').removeClass('is-ok').text('{{ lang._("Upgrading UniFi Network Application...") }}');
+            $('#os_unifi_upgrade_log').text('Starting upgrade...').show();
             ajaxCall('/api/unifi/service/upgrade', {}, function (data, status) {
-                $('#os_unifi_upgrade_progress').removeClass('fa fa-spinner fa-pulse');
-                btn.prop('disabled', false);
-                $('#os_unifi_modal_recheck').prop('disabled', false);
                 if (status === 'success' && data && data.status === 'ok') {
-                    $('#os_unifi_modal_banner').addClass('is-ok').text(data.response || '{{ lang._("Upgrade complete.") }}');
-                    btn.hide();
-                    refreshControllerStatus();
+                    stopUpgradePolling();
+                    upgradePollTimer = setInterval(pollUpgradeStatus, 2000);
+                    pollUpgradeStatus();
                 } else {
-                    $('#os_unifi_modal_banner').text((data && data.response) ? data.response : '{{ lang._("Upgrade failed.") }}');
+                    $('#os_unifi_upgrade_progress').removeClass('fa fa-spinner fa-pulse');
+                    btn.prop('disabled', false);
+                    $('#os_unifi_modal_recheck').prop('disabled', false);
+                    $('#os_unifi_modal_banner').text('{{ lang._("Unable to start upgrade.") }}');
                 }
             });
         });

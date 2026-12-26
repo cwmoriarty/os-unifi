@@ -109,12 +109,23 @@ class ServiceController extends ApiMutableServiceControllerBase
         if ($this->request->isPost()) {
             $backend = new Backend();
             $response = trim($backend->configdRun('unifi upgrade'));
-            $ok = stripos($response, 'Upgrade complete') !== false;
+            $ok = ($response === 'started' || $response === 'running');
             return array(
                 'status' => $ok ? 'ok' : 'failed',
-                'response' => $response,
+                'state' => $response,
             );
         }
         return array('status' => 'failed');
+    }
+
+    public function upgradeStatusAction()
+    {
+        $backend = new Backend();
+        $raw = trim($backend->configdRun('unifi upgrade_status'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return array('state' => 'idle', 'log' => '');
     }
 }
