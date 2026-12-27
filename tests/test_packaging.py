@@ -21,9 +21,19 @@ class PackagingTests(unittest.TestCase):
             fake_unifi = tmp / "build_unifi"
             (fake_unifi / "lib").mkdir(parents=True)
             (fake_unifi / "webapps/ROOT/app-unifi").mkdir(parents=True)
+            (fake_unifi / "webapps/ROOT/WEB-INF").mkdir(parents=True)
             (fake_unifi / "lib/ace.jar").write_bytes(b"FAKE_JAR")
             (fake_unifi / "webapps/ROOT/app-unifi/manifest.json").write_text(
                 '{"version":"11.1.61.0-ga2f7"}', encoding="utf-8"
+            )
+            (fake_unifi / "webapps/ROOT/WEB-INF/urlrewrite.xml").write_text(
+                "<urlrewrite>\n"
+                "    <rule>\n"
+                "        <from>^/manage/.*$</from>\n"
+                "        <to>/app-unifi/index.html</to>\n"
+                "    </rule>\n"
+                "</urlrewrite>\n",
+                encoding="utf-8",
             )
             stage_dir = tmp / "stage"
 
@@ -60,6 +70,15 @@ class PackagingTests(unittest.TestCase):
 
             plist_lines = (stage_dir / "plist").read_text(encoding="utf-8").splitlines()
             self.assertIn("/usr/local/share/java/unifi/lib/ace.jar", plist_lines)
+            self.assertIn("/usr/local/share/java/unifi/webapps/ROOT/app-unifi/login.html", plist_lines)
+            rewrite_txt = (
+                stage_dir / "usr/local/share/java/unifi/webapps/ROOT/WEB-INF/urlrewrite.xml"
+            ).read_text(encoding="utf-8")
+            self.assertIn("/app-unifi/login.html", rewrite_txt)
+            self.assertLess(
+                rewrite_txt.index("^/manage/account/login.*$"),
+                rewrite_txt.index("^/manage/.*$"),
+            )
             self.assertIn("/usr/local/share/java/unifi/bin/mongod", plist_lines)
             self.assertIn("/usr/local/etc/rc.d/unifi", plist_lines)
             self.assertIn("/usr/local/opnsense/mvc/app/views/OPNsense/Unifi/general.volt", plist_lines)

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>UniFi Network — Sign In</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d6a4f'/%3E%3Cpath d='M9 10v8a7 7 0 0 0 14 0v-8h-3v8a4 4 0 0 1-8 0v-8H9z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --accent-light: #2d6a4f;
+      --accent-hover-light: #23533d;
+      --accent-soft-light: rgba(45, 106, 79, 0.11);
+      --on-accent-light: #ffffff;
+      --bg-light: #f4f6f5;
+      --surface-light: #ffffff;
+      --border-light: #d5ddd8;
+      --text-light: #17211c;
+      --muted-light: #55635c;
+      --error-bg-light: #fef2f2;
+      --error-border-light: #fecaca;
+      --error-text-light: #991b1b;
+
+      --accent-dark: #74c69d;
+      --accent-hover-dark: #8fd4b2;
+      --accent-soft-dark: rgba(116, 198, 157, 0.14);
+      --on-accent-dark: #0c1f17;
+      --bg-dark: #101412;
+      --surface-dark: #181e1b;
+      --border-dark: #2c3731;
+      --text-dark: #edf2ef;
+      --muted-dark: #9eb0a6;
+      --error-bg-dark: rgba(185, 28, 28, 0.18);
+      --error-border-dark: rgba(248, 113, 113, 0.4);
+      --error-text-dark: #fca5a5;
+
+      --accent: var(--accent-light);
+      --accent-hover: var(--accent-hover-light);
+      --accent-soft: var(--accent-soft-light);
+      --on-accent: var(--on-accent-light);
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --error-bg: var(--error-bg-light);
+      --error-border: var(--error-border-light);
+      --error-text: var(--error-text-light);
+
+      color-scheme: light dark;
+      accent-color: var(--accent);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --accent: var(--accent-dark);
+        --accent-hover: var(--accent-hover-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --on-accent: var(--on-accent-dark);
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --error-bg: var(--error-bg-dark);
+        --error-border: var(--error-border-dark);
+        --error-text: var(--error-text-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --error-bg: light-dark(var(--error-bg-light), var(--error-bg-dark));
+        --error-border: light-dark(var(--error-border-light), var(--error-border-dark));
+        --error-text: light-dark(var(--error-text-light), var(--error-text-dark));
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    main {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 28px 26px 24px;
+    }
+
+    header {
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .meta {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .error-banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 5px;
+      border: 1px solid var(--error-border);
+      background: var(--error-bg);
+      color: var(--error-text);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .error-banner.is-visible {
+      display: block;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field[hidden] {
+      display: none;
+    }
+
+    label.field-label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+    }
+
+    input[type="password"].has-toggle,
+    input[type="text"].has-toggle {
+      padding-right: 64px;
+    }
+
+    input:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .toggle-pw {
+      position: absolute;
+      right: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .toggle-pw:hover {
+      color: var(--text);
+      background: var(--accent-soft);
+    }
+
+    .remember-row {
+      margin: 2px 0 18px;
+    }
+
+    .remember-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    @supports not (accent-color: var(--accent)) {
+      .remember-label {
+        position: relative;
+        padding-left: 24px;
+      }
+      .remember-label input[type="checkbox"] {
+        position: absolute;
+        clip-path: inset(50%);
+        overflow: hidden;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        border: 0;
+        white-space: nowrap;
+      }
+      .remember-label span::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 16px;
+        height: 16px;
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        background: var(--bg);
+      }
+      .remember-label input[type="checkbox"]:checked + span::before {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .remember-label input[type="checkbox"]:checked + span::after {
+        content: "\2713";
+        position: absolute;
+        left: 3px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--on-accent);
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .remember-label input[type="checkbox"]:focus-visible + span::before {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 5px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    button[type="submit"]:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button[type="submit"]:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>UniFi Network</h1>
+      <p class="meta" id="server-meta">Local Controller</p>
+    </header>
+
+    <div id="error-box" class="error-banner" role="alert" aria-live="assertive"></div>
+
+    <form id="login-form" method="post" action="/api/login">
+      <div class="field">
+        <label class="field-label" for="username">Username</label>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          autocomplete="username"
+          spellcheck="false"
+          autocapitalize="none"
+          autocorrect="off"
+          enterkeyhint="next"
+          required
+          autofocus
+        >
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="password">Password</label>
+        <div class="input-wrap">
+          <input
+            type="password"
+            id="password"
+            name="password"
+            class="has-toggle"
+            autocomplete="current-password"
+            enterkeyhint="done"
+            required
+          >
+          <button
+            type="button"
+            id="toggle-password"
+            class="toggle-pw"
+            aria-label="Show password"
+            aria-pressed="false"
+          >Show</button>
+        </div>
+      </div>
+
+      <div class="field" id="totp-field" hidden>
+        <label class="field-label" for="totp">Two-Factor Code</label>
+        <input
+          type="text"
+          id="totp"
+          name="ubic_2fa_token"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          spellcheck="false"
+          enterkeyhint="done"
+        >
+      </div>
+
+      <div class="remember-row">
+        <label class="remember-label" for="remember">
+          <input type="checkbox" id="remember" name="remember" checked>
+          <span>Remember me</span>
+        </label>
+      </div>
+
+      <button type="submit" id="submit-btn">Sign In</button>
+    </form>
+  </main>
+
+  <script>
+    (function () {
+      var form = document.getElementById('login-form');
+      var userInput = document.getElementById('username');
+      var passInput = document.getElementById('password');
+      var togglePw = document.getElementById('toggle-password');
+      var totpField = document.getElementById('totp-field');
+      var totpInput = document.getElementById('totp');
+      var rememberInput = document.getElementById('remember');
+      var submitBtn = document.getElementById('submit-btn');
+      var errorBox = document.getElementById('error-box');
+      var metaEl = document.getElementById('server-meta');
+
+      function safeRedirectTarget() {
+        var params = new URLSearchParams(window.location.search);
+        var raw = params.get('redirect') || '/manage';
+        if (raw.charAt(0) !== '/' || raw.indexOf('//') === 0) {
+          return '/manage';
+        }
+        if (/^\/manage\/(account\/)?login\b/i.test(raw)) {
+          return '/manage';
+        }
+        return raw;
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          errorBox.textContent = '';
+          errorBox.classList.remove('is-visible');
+          return;
+        }
+        errorBox.textContent = msg;
+        errorBox.classList.add('is-visible');
+      }
+
+      togglePw.addEventListener('click', function () {
+        var showing = passInput.type === 'text';
+        passInput.type = showing ? 'password' : 'text';
+        togglePw.textContent = showing ? 'Show' : 'Hide';
+        togglePw.setAttribute('aria-pressed', String(!showing));
+        togglePw.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      });
+
+      // If a UniFi session cookie is present, proceed straight to controller UI
+      if (document.cookie.indexOf('csrf_token=') !== -1) {
+        fetch('/api/self', { credentials: 'include' })
+          .then(function (resp) {
+            if (resp.ok) {
+              window.location.replace(safeRedirectTarget());
+            }
+          })
+          .catch(function () {});
+      }
+
+      fetch('/status', { credentials: 'include' })
+        .then(function (resp) { return resp.ok ? resp.json() : null; })
+        .then(function (data) {
+          var ver = data && data.meta && data.meta.server_version;
+          if (ver) {
+            metaEl.textContent = 'Local Controller · v' + ver;
+          }
+        })
+        .catch(function () {});
+
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        showError('');
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in...';
+
+        var payload = {
+          username: userInput.value.trim(),
+          password: passInput.value,
+          remember: Boolean(rememberInput.checked),
+          strict: true
+        };
+        if (!totpField.hidden && totpInput.value.trim()) {
+          payload.ubic_2fa_token = totpInput.value.trim();
+        }
+
+        fetch('/api/login', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+          .then(function (resp) {
+            return resp.json().catch(function () { return {}; }).then(function (body) {
+              return { ok: resp.ok, status: resp.status, body: body };
+            });
+          })
+          .then(function (res) {
+            if (res.ok && res.body && res.body.meta && res.body.meta.rc === 'ok') {
+              window.location.replace(safeRedirectTarget());
+              return;
+            }
+            var code = res.body && res.body.meta && res.body.meta.msg;
+            if (code === 'api.err.Ubic2faTokenRequired') {
+              totpField.hidden = false;
+              totpInput.required = true;
+              totpInput.focus();
+              showError('Enter your two-factor authentication code.');
+            } else if (code === 'api.err.Invalid2FAToken') {
+              showError('Invalid two-factor authentication code.');
+              totpInput.focus();
+            } else if (code === 'api.err.LoginRequired' || code === 'api.err.Invalid' || res.status === 400 || res.status === 401) {
+              showError('Invalid username or password.');
+              passInput.focus();
+            } else {
+              showError('Sign-in failed' + (code ? ' (' + code + ')' : '') + '.');
+            }
+          })
+          .catch(function () {
+            showError('Could not reach UniFi controller.');
+          })
+          .finally(function () {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Sign In';
+          });
+      });
+    })();
+  </script>
+</body>
+</html>

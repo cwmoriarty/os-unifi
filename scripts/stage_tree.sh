@@ -56,6 +56,37 @@ mkdir -p \
 rm -f "${STAGE_DIR}/usr/local/share/java/unifi/bin/mongod"
 ln -s /usr/local/bin/mongod "${STAGE_DIR}/usr/local/share/java/unifi/bin/mongod"
 
+# Install standalone login page for UniFi 11+ (Ubiquiti removed AngularJS login UI from uos-deb13,
+# causing /manage/account/login -> swai.js -> /v2/api/info 401 -> infinite window.location.reload loop).
+if [ -f "${REPO_ROOT}/src/unifi-login/login.html" ]; then
+    mkdir -p "${STAGE_DIR}/usr/local/share/java/unifi/webapps/ROOT/app-unifi"
+    cp "${REPO_ROOT}/src/unifi-login/login.html" \
+        "${STAGE_DIR}/usr/local/share/java/unifi/webapps/ROOT/app-unifi/login.html"
+    chmod 0644 "${STAGE_DIR}/usr/local/share/java/unifi/webapps/ROOT/app-unifi/login.html"
+    URLREWRITE="${STAGE_DIR}/usr/local/share/java/unifi/webapps/ROOT/WEB-INF/urlrewrite.xml"
+    if [ -f "${URLREWRITE}" ]; then
+        python3 - "${URLREWRITE}" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+if "/app-unifi/login.html" not in txt:
+    login_rule = (
+        "    <rule>\n"
+        "        <from>^/manage/account/login.*$</from>\n"
+        "        <set type=\"response-header\" name=\"X-Frame-Options\">SAMEORIGIN</set>\n"
+        "        <to last=\"true\">/app-unifi/login.html</to>\n"
+        "    </rule>\n"
+    )
+    anchor = "    <rule>\n        <from>^/manage/.*$</from>"
+    if anchor in txt:
+        txt = txt.replace(anchor, login_rule + anchor, 1)
+    else:
+        txt = txt.replace("</urlrewrite>", login_rule + "</urlrewrite>", 1)
+    p.write_text(txt, encoding="utf-8")
+PY
+    fi
+fi
+
 # Stage FreeBSD rc.d script and OPNsense MVC / configd / plugin hook files
 cp "${REPO_ROOT}/rc.d/unifi" "${STAGE_DIR}/usr/local/etc/rc.d/unifi"
 chmod 0755 "${STAGE_DIR}/usr/local/etc/rc.d/unifi"
