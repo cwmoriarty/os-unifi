@@ -80,6 +80,7 @@ class MvcAndRcTests(unittest.TestCase):
             "compact_db",
             "list_admins",
             "reset_password",
+            "log",
             "version",
             "info",
             "check_updates",
@@ -110,7 +111,9 @@ class MvcAndRcTests(unittest.TestCase):
             "/api/unifi/service/truncateLog",
             "/api/unifi/service/admins",
             "/api/unifi/service/resetPassword",
+            "/api/unifi/service/log",
             "os_unifi_reset_pw_modal",
+            "os_unifi_log_level",
         ):
             self.assertIn(token, html)
 

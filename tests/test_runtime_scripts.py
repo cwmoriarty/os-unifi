@@ -15,6 +15,7 @@ import admin_password  # noqa: E402
 import check_updates  # noqa: E402
 import compact_db  # noqa: E402
 import controller_info  # noqa: E402
+import controller_log  # noqa: E402
 import sync_props  # noqa: E402
 
 
@@ -195,6 +196,41 @@ class RuntimeScriptTests(unittest.TestCase):
             )
             self.assertEqual(bad["status"], "error")
             self.assertFalse(payload.exists())
+
+    def test_controller_log_parses_unifi_stack_traces_and_filters_levels(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            logs_dir = pathlib.Path(td)
+            (logs_dir / "server.log").write_text(
+                "[2026-12-27T10:00:01,000-05:00] <main> INFO  system - Controller started\n"
+                "[2026-12-27T10:00:02,000-05:00] <ulp> WARN  system - Slow response\n"
+                "\tat com.ubnt.Foo.bar(Unknown Source)\n"
+                "[2026-12-27T10:00:03,000-05:00] <api> ERROR api - Failed request\n"
+                "[2026-12-27T10:00:04,000-05:00] <jvm> FATAL system - Out of memory\n",
+                encoding="utf-8",
+            )
+            all_res = controller_log.read_controller_log(source="server", level="all", logs_dir=logs_dir)
+            self.assertEqual(all_res["status"], "ok")
+            self.assertEqual(all_res["counts"], {"critical": 1, "error": 1, "warn": 1, "info": 1, "debug": 0})
+            self.assertEqual([e["level"] for e in all_res["entries"]], ["critical", "error", "warn", "info"])
+            self.assertIn("com.ubnt.Foo.bar", all_res["entries"][2]["details"])
+
+            crit_only = controller_log.read_controller_log(source="server", level="critical", logs_dir=logs_dir)
+            self.assertEqual([e["level"] for e in crit_only["entries"]], ["critical"])
+
+            err_plus = controller_log.read_controller_log(source="server", level="error", logs_dir=logs_dir)
+            self.assertEqual([e["level"] for e in err_plus["entries"]], ["critical", "error"])
+
+            (logs_dir / "mongod.log").write_text(
+                '{"t":{"$date":"2026-12-27T10:01:00.000-05:00"},"s":"I","c":"NETWORK","msg":"Listening"}\n'
+                '{"t":{"$date":"2026-12-27T10:01:05.000-05:00"},"s":"E","c":"STORAGE","msg":"Disk error","attr":{"code":28}}\n',
+                encoding="utf-8",
+            )
+            mongo_err = controller_log.read_controller_log(source="mongod", level="error", logs_dir=logs_dir)
+            self.assertEqual(mongo_err["counts"]["info"], 1)
+            self.assertEqual(mongo_err["counts"]["error"], 1)
+            self.assertEqual(len(mongo_err["entries"]), 1)
+            self.assertEqual(mongo_err["entries"][0]["component"], "STORAGE")
+            self.assertIn('"code": 28', mongo_err["entries"][0]["details"])
 
 
 if __name__ == "__main__":

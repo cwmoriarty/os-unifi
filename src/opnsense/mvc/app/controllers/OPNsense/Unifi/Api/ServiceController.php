@@ -228,4 +228,20 @@ class ServiceController extends ApiMutableServiceControllerBase
             @unlink($payloadFile);
         }
     }
+
+    public function logAction()
+    {
+        $source = (string)$this->request->getQuery('source', null, 'server');
+        $level = (string)$this->request->getQuery('level', null, 'all');
+        if (!in_array($source, array('server', 'mongod', 'startup'), true)) {
+            $source = 'server';
+        }
+        if (!in_array($level, array('all', 'critical', 'error', 'warn', 'info', 'debug'), true)) {
+            $level = 'all';
+        }
+        $decoded = json_decode(trim((new Backend())->configdpRun('unifi log', array($source, $level))), true);
+        return is_array($decoded)
+            ? $decoded
+            : array('status' => 'error', 'entries' => array(), 'counts' => array(), 'error' => 'Unable to read log.');
+    }
 }

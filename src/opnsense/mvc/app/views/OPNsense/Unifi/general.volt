@@ -13,6 +13,8 @@
         --mw-grid-border: rgba(120, 144, 156, 0.32);
         --mw-surface-subtle: rgba(120, 144, 156, 0.08);
         --mw-err: #dc2626;
+        --mw-warn: #b45309;
+        --mw-log-head-bg: #f1f5f9;
         color-scheme: light dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -24,6 +26,8 @@
             --mw-grid-border: rgba(148, 163, 184, 0.28);
             --mw-surface-subtle: rgba(148, 163, 184, 0.10);
             --mw-err: #f87171;
+            --mw-warn: #fbbf24;
+            --mw-log-head-bg: #262626;
         }
     }
     .os-unifi-box.os-unifi-dark {
@@ -34,6 +38,8 @@
         --mw-grid-border: rgba(148, 163, 184, 0.28);
         --mw-surface-subtle: rgba(148, 163, 184, 0.10);
         --mw-err: #f87171;
+        --mw-warn: #fbbf24;
+        --mw-log-head-bg: #262626;
     }
     .os-unifi-box input,
     .os-unifi-box select,
@@ -239,17 +245,224 @@
         font-weight: 600;
         margin-bottom: 10px;
     }
+    .os-unifi-log-card {
+        padding: 14px 16px;
+        margin-top: 16px;
+    }
+    .os-unifi-log-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+    }
+    .os-unifi-log-head {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .os-unifi-log-head h4 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+    }
+    .os-unifi-log-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .os-unifi-log-controls .form-control {
+        width: auto;
+        max-width: none;
+        height: 28px;
+        padding: 3px 8px;
+        font-size: 12px;
+    }
+    .os-unifi-log-controls select.form-control {
+        padding-right: 26px;
+    }
+    .os-unifi-log-controls input[type="search"] {
+        width: 170px;
+    }
+    .os-unifi-log-wrap {
+        overflow: auto;
+        max-inline-size: 100%;
+        max-block-size: min(380px, 55vh);
+        border: 1px solid var(--mw-grid-border);
+        border-radius: 3px;
+        container-type: inline-size;
+    }
+    .os-unifi-log-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 12px;
+        --label-1: "Time";
+        --label-2: "Level";
+        --label-3: "Component";
+        --label-4: "Message";
+    }
+    .os-unifi-log-table thead {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 1;
+        background: var(--mw-log-head-bg);
+    }
+    .os-unifi-log-table th,
+    .os-unifi-log-table td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--mw-grid-border);
+        vertical-align: top;
+        text-align: left;
+    }
+    .os-unifi-log-table th {
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .os-unifi-log-ts,
+    .os-unifi-log-comp {
+        font-family: monospace;
+        white-space: nowrap;
+    }
+    .os-unifi-log-msg {
+        word-break: break-word;
+    }
+    .os-unifi-lvl {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 3px;
+        font-family: monospace;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        border: 1px solid var(--mw-grid-border);
+        background: var(--mw-surface-subtle);
+        white-space: nowrap;
+    }
+    .os-unifi-lvl.is-critical {
+        color: #ffffff;
+        background: #b91c1c;
+        border-color: #b91c1c;
+    }
+    .os-unifi-lvl.is-error {
+        color: var(--mw-err);
+        border-color: var(--mw-err);
+    }
+    .os-unifi-lvl.is-warn {
+        color: var(--mw-warn);
+        border-color: var(--mw-warn);
+    }
+    .os-unifi-lvl.is-info {
+        color: var(--mw-accent);
+        border-color: var(--mw-accent);
+    }
+    .os-unifi-log-details {
+        margin-top: 4px;
+    }
+    .os-unifi-log-details summary {
+        cursor: pointer;
+        font-size: 11px;
+        color: var(--mw-accent);
+        font-weight: 600;
+    }
+    .os-unifi-log-details pre {
+        margin: 4px 0 0;
+        padding: 6px 8px;
+        border-radius: 3px;
+        border: 1px solid var(--mw-grid-border);
+        background: var(--mw-surface-subtle);
+        color: inherit;
+        font-family: monospace;
+        font-size: 11px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 220px;
+        overflow: auto;
+    }
+    @container (width < 600px) {
+        .os-unifi-log-table,
+        .os-unifi-log-table thead,
+        .os-unifi-log-table tbody,
+        .os-unifi-log-table tr,
+        .os-unifi-log-table th,
+        .os-unifi-log-table td {
+            display: block;
+        }
+        .os-unifi-log-table thead {
+            display: none;
+        }
+        .os-unifi-log-table tr {
+            padding: 8px;
+            border-bottom: 1px solid var(--mw-grid-border);
+        }
+        .os-unifi-log-table td {
+            padding: 2px 0;
+            border-bottom: 0;
+        }
+        .os-unifi-log-table td:nth-child(1)::before { content: var(--label-1) ": "; font-weight: 600; opacity: 0.72; }
+        .os-unifi-log-table td:nth-child(2)::before { content: var(--label-2) ": "; font-weight: 600; opacity: 0.72; }
+        .os-unifi-log-table td:nth-child(3)::before { content: var(--label-3) ": "; font-weight: 600; opacity: 0.72; }
+        .os-unifi-log-table td:nth-child(4)::before { content: var(--label-4) ": "; font-weight: 600; opacity: 0.72; }
+    }
 </style>
 
-<div id="os_unifi_root" class="content-box os-unifi-box os-unifi-auto-scheme" style="padding-bottom: 1.5em;">
-    {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general_settings']) }}
-    <div class="col-md-12">
-        <hr />
-        <button class="btn btn-primary" id="saveAct" type="button">
-            <b>{{ lang._('Save') }}</b> <i id="saveAct_progress"></i>
-        </button>
-        <span id="os_unifi_save_status" role="status" aria-live="polite" style="margin-left: 10px; font-weight: 600;"></span>
+<div id="os_unifi_root" class="os-unifi-box os-unifi-auto-scheme">
+    <div class="content-box clearfix" style="padding-bottom: 1.5em;">
+        {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general_settings']) }}
+        <div class="col-md-12">
+            <hr />
+            <button class="btn btn-primary" id="saveAct" type="button">
+                <b>{{ lang._('Save') }}</b> <i id="saveAct_progress"></i>
+            </button>
+            <span id="os_unifi_save_status" role="status" aria-live="polite" style="margin-left: 10px; font-weight: 600;"></span>
+        </div>
     </div>
+
+    <section class="content-box os-unifi-log-card" aria-labelledby="os_unifi_log_title">
+        <div class="os-unifi-log-bar">
+            <div class="os-unifi-log-head">
+                <h4 id="os_unifi_log_title">{{ lang._('Logs') }}</h4>
+                <span id="os_unifi_log_meta" class="os-unifi-status-meta" role="status" aria-live="polite"></span>
+            </div>
+            <div class="os-unifi-log-controls">
+                <select id="os_unifi_log_source" class="form-control input-sm" aria-label="{{ lang._('Log source') }}">
+                    <option value="server">{{ lang._('Controller') }}</option>
+                    <option value="mongod">{{ lang._('MongoDB') }}</option>
+                    <option value="startup">{{ lang._('Startup') }}</option>
+                </select>
+                <select id="os_unifi_log_level" class="form-control input-sm" aria-label="{{ lang._('Severity') }}">
+                    <option value="all">{{ lang._('All levels') }}</option>
+                    <option value="critical">{{ lang._('Critical') }}</option>
+                    <option value="error">{{ lang._('Error+') }}</option>
+                    <option value="warn">{{ lang._('Warning+') }}</option>
+                    <option value="info">{{ lang._('Info+') }}</option>
+                    <option value="debug">{{ lang._('Debug') }}</option>
+                </select>
+                <search>
+                    <input type="search" id="os_unifi_log_search" class="form-control input-sm" aria-label="{{ lang._('Filter logs') }}" placeholder="{{ lang._('Filter') }}" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </search>
+                <button type="button" class="btn btn-default btn-xs" id="os_unifi_log_refresh" aria-label="{{ lang._('Refresh logs') }}" title="{{ lang._('Refresh') }}">
+                    <i class="fa fa-refresh" id="os_unifi_log_spinner"></i>
+                </button>
+            </div>
+        </div>
+        <div id="os_unifi_log_wrap" class="os-unifi-log-wrap" tabindex="0" role="region" aria-labelledby="os_unifi_log_title" style="display: none;">
+            <table class="os-unifi-log-table">
+                <thead>
+                    <tr>
+                        <th>{{ lang._('Time') }}</th>
+                        <th>{{ lang._('Level') }}</th>
+                        <th>{{ lang._('Component') }}</th>
+                        <th>{{ lang._('Message') }}</th>
+                    </tr>
+                </thead>
+                <tbody id="os_unifi_log_body"></tbody>
+            </table>
+        </div>
+    </section>
 
     <div class="modal fade" id="os_unifi_version_modal" tabindex="-1" role="dialog" aria-labelledby="os_unifi_version_modal_title">
         <div class="modal-dialog" role="document">
@@ -1107,11 +1320,114 @@
             });
         });
 
+        // 5. Controller Logs viewer
+        var logEntries = [];
+        var logCounts = {};
+        var LEVEL_LABELS = { critical: 'CRIT', error: 'ERROR', warn: 'WARN', info: 'INFO', debug: 'DEBUG' };
+
+        function renderControllerLog() {
+            var q = ($('#os_unifi_log_search').val() || '').trim().toLowerCase();
+            var filtered = q ? logEntries.filter(function (e) {
+                return (e.message || '').toLowerCase().indexOf(q) !== -1 ||
+                    (e.component || '').toLowerCase().indexOf(q) !== -1 ||
+                    (e.details || '').toLowerCase().indexOf(q) !== -1;
+            }) : logEntries;
+
+            var parts = [filtered.length + (filtered.length === 1 ? ' {{ lang._("entry") }}' : ' {{ lang._("entries") }}')];
+            if (logCounts.critical) parts.push(logCounts.critical + ' {{ lang._("critical") }}');
+            if (logCounts.error) parts.push(logCounts.error + ' {{ lang._("error") }}');
+            if (logCounts.warn) parts.push(logCounts.warn + ' {{ lang._("warn") }}');
+            $('#os_unifi_log_meta').text(parts.join(' · '));
+
+            var tbody = document.getElementById('os_unifi_log_body');
+            var wrap = document.getElementById('os_unifi_log_wrap');
+            if (!tbody || !wrap) return;
+            tbody.textContent = '';
+
+            if (!filtered.length) {
+                wrap.style.display = 'none';
+                return;
+            }
+
+            var frag = document.createDocumentFragment();
+            filtered.forEach(function (entry) {
+                var tr = document.createElement('tr');
+
+                var tdTime = document.createElement('td');
+                tdTime.className = 'os-unifi-log-ts';
+                tdTime.textContent = entry.time || '';
+                if (entry.ts) tdTime.title = entry.ts;
+
+                var tdLvl = document.createElement('td');
+                var badge = document.createElement('span');
+                var lvl = entry.level || 'info';
+                badge.className = 'os-unifi-lvl is-' + lvl;
+                badge.textContent = LEVEL_LABELS[lvl] || lvl.toUpperCase();
+                tdLvl.appendChild(badge);
+
+                var tdComp = document.createElement('td');
+                tdComp.className = 'os-unifi-log-comp';
+                tdComp.textContent = entry.component || '';
+
+                var tdMsg = document.createElement('td');
+                tdMsg.className = 'os-unifi-log-msg';
+                var msgSpan = document.createElement('span');
+                msgSpan.textContent = entry.message || '';
+                tdMsg.appendChild(msgSpan);
+
+                if (entry.details) {
+                    var det = document.createElement('details');
+                    det.className = 'os-unifi-log-details';
+                    var sum = document.createElement('summary');
+                    var lines = entry.details.split('\n').length;
+                    sum.textContent = lines > 1 ? ('{{ lang._("Trace") }} (' + lines + ' {{ lang._("lines") }})') : '{{ lang._("Details") }}';
+                    var pre = document.createElement('pre');
+                    pre.textContent = entry.details;
+                    det.appendChild(sum);
+                    det.appendChild(pre);
+                    tdMsg.appendChild(det);
+                }
+
+                tr.appendChild(tdTime);
+                tr.appendChild(tdLvl);
+                tr.appendChild(tdComp);
+                tr.appendChild(tdMsg);
+                frag.appendChild(tr);
+            });
+            tbody.appendChild(frag);
+            wrap.style.display = 'block';
+        }
+
+        function refreshControllerLog() {
+            var source = $('#os_unifi_log_source').val() || 'server';
+            var level = $('#os_unifi_log_level').val() || 'all';
+            $('#os_unifi_log_spinner').addClass('fa-spin');
+            ajaxGet('/api/unifi/service/log', { source: source, level: level }, function (data, status) {
+                $('#os_unifi_log_spinner').removeClass('fa-spin');
+                if (status === 'success' && data && data.status === 'ok') {
+                    logEntries = Array.isArray(data.entries) ? data.entries : [];
+                    logCounts = data.counts || {};
+                    renderControllerLog();
+                } else {
+                    logEntries = [];
+                    logCounts = {};
+                    $('#os_unifi_log_wrap').hide();
+                    $('#os_unifi_log_meta').text((data && data.error) || '{{ lang._("Log unavailable") }}');
+                }
+            });
+        }
+
+        $('#os_unifi_log_source, #os_unifi_log_level').on('change', refreshControllerLog);
+        $('#os_unifi_log_search').on('input', renderControllerLog);
+        $('#os_unifi_log_refresh').on('click', refreshControllerLog);
+        refreshControllerLog();
+
         $('#btn_truncate_log').on('click', function () {
             $('#truncate_progress').addClass('fa fa-spinner fa-pulse');
             ajaxCall('/api/unifi/service/truncateLog', {}, function (data) {
                 $('#truncate_progress').removeClass('fa fa-spinner fa-pulse');
                 $('#maint_status').text((data && data.response) ? data.response : '{{ lang._("Logs truncated") }}');
+                refreshControllerLog();
             });
         });
 
