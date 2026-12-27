@@ -197,6 +197,24 @@
         border-color: var(--mw-accent);
         background: var(--mw-accent-soft);
     }
+    #os_unifi_reset_pw_modal .form-control {
+        max-width: none;
+        width: 100%;
+    }
+    .os-unifi-pw-row {
+        display: flex;
+        gap: 8px;
+        align-items: stretch;
+    }
+    .os-unifi-pw-row input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .os-unifi-admin-email {
+        margin-top: 4px;
+        font-size: 12px;
+        opacity: 0.72;
+    }
 </style>
 
 <div id="os_unifi_root" class="content-box os-unifi-box os-unifi-auto-scheme" style="padding-bottom: 1.5em;">
@@ -269,9 +287,9 @@
     </div>
 
     <div class="modal fade" id="os_unifi_reset_pw_modal" tabindex="-1" role="dialog" aria-labelledby="os_unifi_reset_pw_title">
-        <div class="modal-dialog" role="document">
+        <div class="modal-dialog modal-sm" role="document" style="width: 440px; max-width: calc(100vw - 30px);">
             <div class="modal-content">
-                <form id="os_unifi_reset_pw_form">
+                <form id="os_unifi_reset_pw_form" method="post" aria-labelledby="os_unifi_reset_pw_title">
                     <div class="modal-header">
                         <button type="button" class="close" data-dismiss="modal" aria-label="{{ lang._('Close') }}">
                             <span aria-hidden="true">&times;</span>
@@ -285,17 +303,16 @@
                         <div id="os_unifi_pw_banner" class="os-unifi-modal-status" role="status" aria-live="polite" style="display: none;"></div>
                         <div id="os_unifi_pw_fields" style="display: none;">
                             <div class="form-group">
-                                <label for="os_unifi_admin_select">{{ lang._('Admin Username') }}</label>
-                                <select id="os_unifi_admin_select" class="form-control" style="display: none;"></select>
-                                <input type="text" id="os_unifi_admin_display" class="form-control" readonly autocomplete="username" style="font-weight: 600;">
+                                <label id="os_unifi_admin_label" for="os_unifi_admin_display">{{ lang._('Admin Username') }}</label>
+                                <select id="os_unifi_admin_select" name="username" class="form-control" autocomplete="username" style="display: none;" disabled></select>
+                                <input type="text" id="os_unifi_admin_display" name="username" class="form-control" readonly autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" style="font-weight: 600;">
+                                <div id="os_unifi_admin_email" class="os-unifi-admin-email" style="display: none;"></div>
                             </div>
                             <div class="form-group" style="margin-bottom: 0;">
                                 <label for="os_unifi_new_password">{{ lang._('New Password') }}</label>
-                                <div class="input-group">
-                                    <input type="password" id="os_unifi_new_password" class="form-control" autocomplete="new-password" minlength="6" maxlength="256" required>
-                                    <span class="input-group-btn">
-                                        <button type="button" class="btn btn-default" id="os_unifi_toggle_new_pw" aria-pressed="false">{{ lang._('Show') }}</button>
-                                    </span>
+                                <div class="os-unifi-pw-row">
+                                    <input type="password" id="os_unifi_new_password" name="new-password" class="form-control" autocomplete="new-password" enterkeyhint="done" minlength="6" maxlength="256" required>
+                                    <button type="button" class="btn btn-default" id="os_unifi_toggle_new_pw" aria-pressed="false">{{ lang._('Show') }}</button>
                                 </div>
                             </div>
                         </div>
@@ -1001,13 +1018,32 @@
             return loadedAdmins.length === 1 ? loadedAdmins[0].name : '';
         }
 
+        function syncAdminEmail(username) {
+            var match = loadedAdmins.filter(function (a) { return a.name === username; })[0];
+            var emailEl = $('#os_unifi_admin_email');
+            if (match && match.email) {
+                emailEl.text(match.email).show();
+            } else {
+                emailEl.text('').hide();
+            }
+        }
+
+        $('#os_unifi_admin_select').on('change', function () {
+            syncAdminEmail($(this).val());
+        });
+
+        $('#os_unifi_new_password').on('input', function () {
+            $(this).removeAttr('aria-invalid');
+        });
+
         $('#btn_reset_admin_pw').on('click', function () {
             loadedAdmins = [];
             $('#os_unifi_pw_banner').hide().removeClass('is-ok').text('');
             $('#os_unifi_pw_fields').hide();
+            $('#os_unifi_admin_email').text('').hide();
             $('#os_unifi_pw_loading').show();
             $('#os_unifi_pw_submit').prop('disabled', true);
-            $('#os_unifi_new_password').val('').attr('type', 'password');
+            $('#os_unifi_new_password').val('').attr('type', 'password').removeAttr('aria-invalid');
             $('#os_unifi_toggle_new_pw').text('{{ lang._("Show") }}').attr('aria-pressed', 'false');
             $('#os_unifi_reset_pw_modal').modal('show');
 
@@ -1020,18 +1056,21 @@
                 }
                 loadedAdmins = data.admins;
                 var sel = $('#os_unifi_admin_select').empty();
+                var disp = $('#os_unifi_admin_display');
                 if (loadedAdmins.length === 1) {
                     var a = loadedAdmins[0];
-                    var label = a.email ? (a.name + ' (' + a.email + ')') : a.name;
-                    sel.hide();
-                    $('#os_unifi_admin_display').val(label).show();
+                    sel.prop('disabled', true).hide();
+                    disp.prop('disabled', false).val(a.name).show();
+                    $('#os_unifi_admin_label').attr('for', 'os_unifi_admin_display');
+                    syncAdminEmail(a.name);
                 } else {
                     loadedAdmins.forEach(function (a) {
-                        var label = a.email ? (a.name + ' (' + a.email + ')') : a.name;
-                        sel.append($('<option>').val(a.name).text(label));
+                        sel.append($('<option>').val(a.name).text(a.name));
                     });
-                    $('#os_unifi_admin_display').hide();
-                    sel.show();
+                    disp.prop('disabled', true).hide();
+                    sel.prop('disabled', false).show();
+                    $('#os_unifi_admin_label').attr('for', 'os_unifi_admin_select');
+                    syncAdminEmail(loadedAdmins[0].name);
                 }
                 $('#os_unifi_pw_fields').show();
                 $('#os_unifi_pw_submit').prop('disabled', false);
@@ -1047,18 +1086,21 @@
         });
 
         $('#os_unifi_reset_pw_modal').on('hidden.bs.modal', function () {
-            $('#os_unifi_new_password').val('').attr('type', 'password');
+            $('#os_unifi_new_password').val('').attr('type', 'password').removeAttr('aria-invalid');
             $('#os_unifi_toggle_new_pw').text('{{ lang._("Show") }}').attr('aria-pressed', 'false');
         });
 
         $('#os_unifi_reset_pw_form').on('submit', function (ev) {
             ev.preventDefault();
             var username = activeAdminUsername();
-            var password = $('#os_unifi_new_password').val() || '';
+            var pwInput = $('#os_unifi_new_password');
+            var password = pwInput.val() || '';
             if (!username || password.length < 6) {
+                pwInput.attr('aria-invalid', 'true').focus();
                 $('#os_unifi_pw_banner').removeClass('is-ok').text('{{ lang._("Enter a password with at least 6 characters.") }}').show();
                 return;
             }
+            pwInput.removeAttr('aria-invalid');
             $('#os_unifi_pw_submit').prop('disabled', true);
             $('#os_unifi_pw_progress').addClass('fa fa-spinner fa-pulse');
             $('#os_unifi_pw_banner').hide().removeClass('is-ok');
@@ -1067,7 +1109,7 @@
                 $('#os_unifi_pw_progress').removeClass('fa fa-spinner fa-pulse');
                 $('#os_unifi_pw_submit').prop('disabled', false);
                 if (status === 'success' && data && data.status === 'ok') {
-                    $('#os_unifi_new_password').val('');
+                    pwInput.val('');
                     $('#os_unifi_pw_banner').addClass('is-ok').text('{{ lang._("Password updated for") }} ' + username + '.').show();
                     $('#maint_status').text('{{ lang._("Password reset for") }} ' + username);
                 } else {
@@ -1119,10 +1161,6 @@
                 $('#os_unifi_save_status').text('');
                 ajaxCall('/api/unifi/service/reconfigure', {}, function () {
                     updateServiceControlUI('unifi');
-
-        $(document).on('click', '#service_status_container button, #service_status_container a', function () {
-            setTimeout(refreshControllerStatus, 1800);
-        });
                     refreshControllerStatus();
                     $('#saveAct_progress').removeClass('fa fa-spinner fa-pulse');
                     $('#os_unifi_save_status').text('{{ lang._("Saved") }}');
