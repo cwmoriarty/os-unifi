@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -12,10 +13,22 @@ from typing import Any, Callable
 DEFAULT_PAYLOAD_FILE = Path("/var/run/unifi-pwreset.json")
 
 
-def _default_client(host: str, port: int) -> Any:
-    import pymongo  # type: ignore[import-not-found]
-
-    return pymongo.MongoClient(host, port, serverSelectionTimeoutMS=2500, directConnection=True)
+def _connect(host: str, port: int, client_factory: Callable[..., Any] | None) -> tuple[Any | None, str | None]:
+    if client_factory is None:
+        try:
+            with socket.create_connection((host, port), timeout=0.3):
+                pass
+        except OSError:
+            return None, "Start UniFi first."
+        try:
+            import pymongo  # type: ignore[import-not-found]
+        except ImportError:
+            return None, "pymongo is not installed."
+        return pymongo.MongoClient(host, port, serverSelectionTimeoutMS=1500, directConnection=True), None
+    try:
+        return client_factory(host, port), None
+    except Exception as exc:
+        return None, str(exc)
 
 
 def list_admins(
@@ -23,28 +36,18 @@ def list_admins(
     port: int = 27117,
     client_factory: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
-    factory = client_factory or _default_client
+    client, err = _connect(host, port, client_factory)
+    if err or client is None:
+        return {"status": "error", "admins": [], "error": err or "Start UniFi first."}
     try:
-        client = factory(host, port)
-    except ImportError:
-        return {"status": "error", "admins": [], "error": "pymongo is not installed."}
-    except Exception as exc:
-        return {"status": "error", "admins": [], "error": f"UniFi MongoDB unreachable: {exc}"}
-
-    try:
-        admins: list[dict[str, str]] = []
-        for doc in client["ace"]["admin"].find({}, {"name": 1, "email": 1}):
-            name = str(doc.get("name") or "").strip()
-            if not name:
-                continue
-            admins.append({"name": name, "email": str(doc.get("email") or "").strip()})
+        admins = [
+            {"name": name, "email": str(doc.get("email") or "").strip()}
+            for doc in client["ace"]["admin"].find({}, {"name": 1, "email": 1})
+            if (name := str(doc.get("name") or "").strip())
+        ]
         return {"status": "ok", "admins": admins}
-    except Exception as exc:
-        return {
-            "status": "error",
-            "admins": [],
-            "error": f"Unable to read UniFi admins (is UniFi running?): {exc}",
-        }
+    except Exception:
+        return {"status": "error", "admins": [], "error": "Start UniFi first."}
     finally:
         try:
             client.close()
@@ -60,13 +63,11 @@ def apply_password_reset(
 ) -> dict[str, Any]:
     payload_file = Path(payload_file)
     if not payload_file.is_file():
-        return {"status": "error", "error": "No pending password reset payload."}
-
+        return {"status": "error", "error": "No pending password reset."}
     try:
-        raw = payload_file.read_text(encoding="utf-8")
-        data = json.loads(raw)
-    except Exception as exc:
-        return {"status": "error", "error": f"Invalid reset payload: {exc}"}
+        data = json.loads(payload_file.read_text(encoding="utf-8"))
+    except Exception:
+        return {"status": "error", "error": "Invalid reset payload."}
     finally:
         try:
             payload_file.unlink(missing_ok=True)
@@ -75,33 +76,24 @@ def apply_password_reset(
 
     username = str(data.get("username") or "").strip()
     x_shadow = str(data.get("x_shadow") or "").strip()
-
     if not username:
         return {"status": "error", "error": "Missing admin username."}
     if not x_shadow.startswith("$6$") or len(x_shadow) < 60:
-        return {"status": "error", "error": "Invalid SHA-512 password hash."}
+        return {"status": "error", "error": "Invalid password hash."}
 
-    factory = client_factory or _default_client
-    try:
-        client = factory(host, port)
-    except ImportError:
-        return {"status": "error", "error": "pymongo is not installed."}
-    except Exception as exc:
-        return {"status": "error", "error": f"UniFi MongoDB unreachable: {exc}"}
-
+    client, err = _connect(host, port, client_factory)
+    if err or client is None:
+        return {"status": "error", "error": err or "Start UniFi first."}
     try:
         res = client["ace"]["admin"].update_one(
             {"name": username},
             {"$set": {"x_shadow": x_shadow, "requires_new_password": False}},
         )
         if getattr(res, "matched_count", 0) == 0:
-            return {"status": "error", "error": f"Admin user '{username}' not found."}
+            return {"status": "error", "error": f"Admin '{username}' not found."}
         return {"status": "ok", "username": username}
-    except Exception as exc:
-        return {
-            "status": "error",
-            "error": f"Failed to update password (is UniFi running?): {exc}",
-        }
+    except Exception:
+        return {"status": "error", "error": "Start UniFi first."}
     finally:
         try:
             client.close()
