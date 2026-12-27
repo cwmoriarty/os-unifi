@@ -29,6 +29,63 @@ function unifi_services()
     return $services;
 }
 
+function unifi_configure()
+{
+    return array(
+        'bootup' => array('unifi_configure_do'),
+    );
+}
+
+function unifi_configure_do($verbose = false)
+{
+    global $config;
+
+    $general = $config['OPNsense']['unifi']['general'] ?? array();
+    if (!is_array($general) || (string)($general['enabled'] ?? '0') !== '1') {
+        return;
+    }
+
+    if ($verbose) {
+        echo 'Starting UniFi Network...';
+        flush();
+    }
+
+    $rcScript = '/usr/local/etc/rc.d/unifi';
+    if (!is_executable($rcScript)) {
+        if ($verbose) {
+            echo "skipped.\n";
+        }
+        return;
+    }
+
+    if ((string)($general['scheduler_enabled'] ?? '0') === '1') {
+        $weekdayMon0 = intval(date('N')) - 1;
+        $hour = intval(date('G'));
+        $minute = intval(date('i'));
+        if (unifi_is_scheduled_active_at($general, $weekdayMon0, $hour, $minute)) {
+            exec(escapeshellarg($rcScript) . ' onestart >/dev/null 2>&1');
+        }
+    } else {
+        exec(escapeshellarg($rcScript) . ' onestart >/dev/null 2>&1');
+    }
+
+    if ($verbose) {
+        echo "done.\n";
+    }
+}
+
+function unifi_xmlrpc_sync()
+{
+    $result = array();
+    $result[] = array(
+        'description' => gettext('UniFi Network'),
+        'section' => 'OPNsense.unifi',
+        'id' => 'unifi',
+        'services' => array('unifi'),
+    );
+    return $result;
+}
+
 function unifi_normalize_weekly_bitmap($bitmap)
 {
     $defaultRow = '001100000000000000000000'; // 02:00-04:00

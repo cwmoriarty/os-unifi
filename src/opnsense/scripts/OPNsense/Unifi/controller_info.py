@@ -1,5 +1,5 @@
 #!/usr/local/bin/python3
-"""Report UniFi controller running state, uptime, and installed version as JSON."""
+"""Report UniFi controller running/starting state, uptime, memory, and installed version as JSON."""
 
 from __future__ import annotations
 
@@ -57,7 +57,28 @@ def read_gui_port(basedir: Path) -> int:
     return 8443
 
 
-def detect_version(basedir: Path, skip_pkg: bool = False, skip_http: bool = False) -> Optional[str]:
+def probe_http_status(port: int) -> tuple[bool, Optional[str]]:
+    """Probe local https://127.0.0.1:<port>/status and return (is_ready, server_version)."""
+    try:
+        ctx = ssl._create_unverified_context()
+        req = urllib.request.Request(f"https://127.0.0.1:{port}/status")
+        with urllib.request.urlopen(req, timeout=2, context=ctx) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            meta = payload.get("meta") or {}
+            is_up = bool(meta.get("up") is True)
+            raw = str(meta.get("server_version", ""))
+            m = VERSION_RE.search(raw)
+            return is_up, (m.group(1) if m else None)
+    except Exception:
+        return False, None
+
+
+def detect_version(
+    basedir: Path,
+    skip_pkg: bool = False,
+    skip_http: bool = False,
+    http_version: Optional[str] = None,
+) -> Optional[str]:
     """Detect installed UniFi Network Application version."""
     for rel in ("webapps/ROOT/app-unifi/manifest.json", "webapps/ROOT/app-unifi/package.json"):
         candidate = basedir / rel
@@ -71,19 +92,13 @@ def detect_version(basedir: Path, skip_pkg: bool = False, skip_http: bool = Fals
             except (OSError, ValueError, TypeError):
                 pass
 
+    if http_version:
+        return http_version
+
     if not skip_http:
-        port = read_gui_port(basedir)
-        try:
-            ctx = ssl._create_unverified_context()
-            req = urllib.request.Request(f"https://127.0.0.1:{port}/status")
-            with urllib.request.urlopen(req, timeout=2, context=ctx) as resp:
-                payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
-                raw = str((payload.get("meta") or {}).get("server_version", ""))
-                m = VERSION_RE.search(raw)
-                if m:
-                    return m.group(1)
-        except Exception:
-            pass
+        _, ver = probe_http_status(read_gui_port(basedir))
+        if ver:
+            return ver
 
     if not skip_pkg and os.access("/usr/local/sbin/pkg", os.X_OK):
         for args in (
@@ -103,8 +118,21 @@ def detect_version(basedir: Path, skip_pkg: bool = False, skip_http: bool = Fals
     return None
 
 
-def detect_process(pidfile: Path) -> tuple[bool, Optional[int], Optional[int]]:
-    """Return (running, pid, uptime_seconds) for the UniFi controller process."""
+def _read_rss_kb(pid: int) -> int:
+    try:
+        out = subprocess.check_output(
+            ["/bin/ps", "-o", "rss=", "-p", str(pid)],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+        ).strip()
+        return int(out) if out.isdigit() else 0
+    except Exception:
+        return 0
+
+
+def detect_process(pidfile: Path, basedir: Optional[Path] = None) -> tuple[bool, Optional[int], Optional[int], Optional[int]]:
+    """Return (running, pid, uptime_seconds, memory_mb) for UniFi (+ mongod if running)."""
     pid: Optional[int] = None
     if pidfile.is_file():
         try:
@@ -119,7 +147,7 @@ def detect_process(pidfile: Path) -> tuple[bool, Optional[int], Optional[int]]:
             pid = None
 
     if pid is None:
-        return False, None, None
+        return False, None, None, None
 
     uptime_seconds: Optional[int] = None
     try:
@@ -134,7 +162,19 @@ def detect_process(pidfile: Path) -> tuple[bool, Optional[int], Optional[int]]:
     except Exception:
         uptime_seconds = None
 
-    return True, pid, uptime_seconds
+    rss_kb = _read_rss_kb(pid)
+    if basedir is not None:
+        mongo_pidfile = basedir / "run" / "mongod.pid"
+        if mongo_pidfile.is_file():
+            try:
+                mpid = int(mongo_pidfile.read_text(encoding="utf-8").strip())
+                if mpid != pid:
+                    rss_kb += _read_rss_kb(mpid)
+            except Exception:
+                pass
+    memory_mb = round(rss_kb / 1024) if rss_kb > 0 else None
+
+    return True, pid, uptime_seconds, memory_mb
 
 
 def collect_info(
@@ -143,9 +183,28 @@ def collect_info(
     skip_pkg: bool = False,
     skip_http: bool = False,
 ) -> dict[str, Any]:
-    running, pid, uptime_seconds = detect_process(pidfile)
-    version = detect_version(basedir, skip_pkg=skip_pkg, skip_http=skip_http)
+    gui_port = read_gui_port(basedir)
+    running, pid, uptime_seconds, memory_mb = detect_process(pidfile, basedir=basedir)
+
+    ready = False
+    http_ver: Optional[str] = None
+    if running and not skip_http:
+        ready, http_ver = probe_http_status(gui_port)
+
+    version = detect_version(
+        basedir,
+        skip_pkg=skip_pkg,
+        skip_http=skip_http or (running and http_ver is not None),
+        http_version=http_ver,
+    )
     uptime_human = format_uptime(uptime_seconds) if running else None
+
+    if not running:
+        state = "stopped"
+    elif skip_http or ready:
+        state = "running"
+    else:
+        state = "starting"
 
     if version:
         release_url = f"https://community.ui.com/releases?search=UniFi+Network+Application+{version}"
@@ -153,12 +212,15 @@ def collect_info(
         release_url = "https://community.ui.com/releases"
 
     return {
-        "status": "running" if running else "stopped",
+        "status": state,
         "running": running,
+        "ready": ready if running else False,
         "pid": pid,
         "version": version,
         "uptime_seconds": uptime_seconds,
         "uptime_human": uptime_human,
+        "memory_mb": memory_mb,
+        "gui_port": gui_port,
         "release_url": release_url,
     }
 

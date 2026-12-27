@@ -40,7 +40,7 @@
         <help>Daily stop time in 24-hour HH:MM format (for example 04:00).</help>
     </field>
     <field>
-        <label>Resource Limits &amp; Logging</label>
+        <label>Resources</label>
         <type>header</type>
     </field>
     <field>
@@ -57,7 +57,7 @@
         <help>Suppress individual socket connection log entries in mongod.log.</help>
     </field>
     <field>
-        <label>Network Ports</label>
+        <label>Ports</label>
         <type>header</type>
     </field>
     <field>

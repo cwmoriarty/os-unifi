@@ -132,4 +132,10 @@ assert_eq(unifi_is_scheduled_active_at($gen, 5, 2, 0), true, 'Sat 02:00 active f
 assert_eq(unifi_is_scheduled_active_at($gen, 5, 5, 15), false, 'Sat 05:15 stopped');
 assert_eq(unifi_is_scheduled_active_at($gen, 5, 23, 45), false, 'Sat 23:45 inactive');
 
+// 7. Bootup hook and XMLRPC HA sync registration
+assert_eq(unifi_configure(), ['bootup' => ['unifi_configure_do']], 'bootup hook registered');
+$sync = unifi_xmlrpc_sync();
+assert_eq(count($sync), 1, 'xmlrpc sync registered');
+assert_eq($sync[0]['section'], 'OPNsense.unifi', 'xmlrpc sync section');
+
 echo "ALL PHP CRON TESTS PASSED\n";

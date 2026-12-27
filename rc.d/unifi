@@ -7,10 +7,11 @@
 # Configuration variables in /etc/rc.conf or /etc/rc.conf.d/unifi:
 #   unifi_enable="YES"
 #   unifi_user="unifi"
-#   unifi_group="wheel"
+#   unifi_group="unifi"
 #   unifi_chdir="/usr/local/share/java/unifi"
 #   unifi_java_home="/usr/local/openjdk25"
-#   unifi_javaflags="-Xmx1024M"
+#   unifi_javaflags="-Xms256M -Xmx1024M -XX:+UseParallelGC"
+#   unifi_aot_enable="YES"
 
 . /etc/rc.subr
 
@@ -23,11 +24,22 @@ load_rc_config ${name}
 : ${unifi_user:="unifi"}
 : ${unifi_group:="unifi"}
 : ${unifi_chdir:="/usr/local/share/java/unifi"}
-: ${unifi_java_home:="/usr/local/openjdk25"}
 : ${unifi_javaflags:="-Xms256M -Xmx1024M -XX:+UseParallelGC"}
-: ${unifi_appcds_enable:="YES"}
+: ${unifi_aot_enable:="YES"}
+: ${unifi_aot_file:="${unifi_chdir}/work/unifi.aot"}
 : ${unifi_appcds_file:="${unifi_chdir}/work/unifi-appcds.jsa"}
 : ${unifi_launcher_args:="start"}
+
+# Auto-detect installed OpenJDK home (prefers OpenJDK 25 -> 21 -> 17)
+if [ -z "${unifi_java_home:-}" ] || [ ! -x "${unifi_java_home}/bin/java" ]; then
+	for _jdk in /usr/local/openjdk25 /usr/local/openjdk21 /usr/local/openjdk17; do
+		if [ -x "${_jdk}/bin/java" ]; then
+			unifi_java_home="${_jdk}"
+			break
+		fi
+	done
+fi
+: ${unifi_java_home:="/usr/local/openjdk25"}
 
 pidfile="/var/run/unifi/${name}.pid"
 procname="${unifi_java_home}/bin/java"
@@ -50,16 +62,47 @@ _unifi_core_jvm_opts="-Dfile.encoding=UTF-8 \
 	--add-opens java.base/java.io=ALL-UNNAMED \
 	--add-opens java.rmi/sun.rmi.transport=ALL-UNNAMED"
 
-_unifi_cds_opts=""
-if checkyesno unifi_appcds_enable; then
-	if [ -r "${unifi_appcds_file}" ] && [ -s "${unifi_appcds_file}" ]; then
-		_unifi_cds_opts="-Xshare:auto -XX:SharedArchiveFile=${unifi_appcds_file}"
-	else
-		_unifi_cds_opts="-XX:ArchiveClassesAtExit=${unifi_appcds_file}"
+_unifi_build_accel_opts()
+{
+	_accel=""
+	if ! checkyesno unifi_aot_enable; then
+		echo ""
+		return
 	fi
-fi
 
-command_args="-f -p ${pidfile} ${procname} ${_unifi_core_jvm_opts} ${_unifi_cds_opts} ${unifi_javaflags} -jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}"
+	# Invalidate cached AOT/CDS archive whenever JVM flags or Java home change
+	_sig_file="${unifi_chdir}/work/unifi.aot.flags"
+	_cur_sig="${unifi_java_home}|${unifi_javaflags}"
+	_old_sig=""
+	if [ -r "${_sig_file}" ]; then
+		_old_sig=$(cat "${_sig_file}" 2>/dev/null || true)
+	fi
+	if [ "${_cur_sig}" != "${_old_sig}" ]; then
+		rm -f "${unifi_aot_file}" "${unifi_appcds_file}"
+		if [ -d "${unifi_chdir}/work" ]; then
+			printf '%s\n' "${_cur_sig}" > "${_sig_file}" 2>/dev/null || true
+			chown "${unifi_user}:${unifi_group}" "${_sig_file}" 2>/dev/null || true
+		fi
+	fi
+
+	case "${unifi_java_home}" in
+		*openjdk25*)
+			if [ -r "${unifi_aot_file}" ] && [ -s "${unifi_aot_file}" ]; then
+				_accel="-XX:AOTCache=${unifi_aot_file}"
+			else
+				_accel="-XX:AOTCacheOutput=${unifi_aot_file}"
+			fi
+			;;
+		*)
+			if [ -r "${unifi_appcds_file}" ] && [ -s "${unifi_appcds_file}" ]; then
+				_accel="-Xshare:auto -XX:SharedArchiveFile=${unifi_appcds_file}"
+			else
+				_accel="-XX:ArchiveClassesAtExit=${unifi_appcds_file}"
+			fi
+			;;
+	esac
+	echo "${_accel}"
+}
 
 start_precmd="unifi_start_precmd"
 stop_precmd="unifi_stop_precmd"
@@ -83,7 +126,11 @@ unifi_start_precmd()
 			chown "${unifi_user}:${unifi_group}" "${unifi_chdir}/data/system.properties" 2>/dev/null || true
 		fi
 	fi
+	_unifi_accel_opts=$(_unifi_build_accel_opts)
+	command_args="-f -p ${pidfile} ${procname} ${_unifi_core_jvm_opts} ${_unifi_accel_opts} ${unifi_javaflags} -jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}"
 }
+
+command_args="-f -p ${pidfile} ${procname} ${_unifi_core_jvm_opts} ${unifi_javaflags} -jar ${unifi_chdir}/lib/ace.jar ${unifi_launcher_args}"
 
 unifi_stop_precmd()
 {

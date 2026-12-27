@@ -63,13 +63,19 @@ class PackagingTests(unittest.TestCase):
             self.assertIn("/usr/local/share/java/unifi/bin/mongod", plist_lines)
             self.assertIn("/usr/local/etc/rc.d/unifi", plist_lines)
             self.assertIn("/usr/local/opnsense/mvc/app/views/OPNsense/Unifi/general.volt", plist_lines)
+            self.assertIn("/usr/local/share/os-unifi-cwmoriarty/scripts/resolve_and_extract.py", plist_lines)
+            self.assertIn("/usr/local/opnsense/version/unifi", plist_lines)
+            ver_meta = json.loads((stage_dir / "usr/local/opnsense/version/unifi").read_text(encoding="utf-8"))
+            self.assertEqual(ver_meta["product_id"], "os-unifi-cwmoriarty")
+            self.assertIn("product_abi", ver_meta)
+            self.assertNotIn("product_ABI", ver_meta)
             for line in plist_lines:
                 self.assertFalse(
                     line.startswith("/usr/local/share/java/unifi/data"),
                     f"plist must never own data/: {line}",
                 )
 
-            for hook in ("+POST_INSTALL", "+PRE_DEINSTALL"):
+            for hook in ("+POST_INSTALL", "+PRE_DEINSTALL", "+POST_DEINSTALL"):
                 hp = stage_dir / hook
                 self.assertTrue(hp.is_file(), f"Missing {hook}")
                 subprocess.run(["/bin/sh", "-n", str(hp)], check=True)
@@ -94,7 +100,12 @@ class PackagingTests(unittest.TestCase):
             self.assertTrue((tmp / "rel_stage/+MANIFEST").is_file())
 
     def test_remote_scripts_pass_shell_syntax_check(self) -> None:
-        for rel in ("scripts/remote_verify.sh", "scripts/remote_deploy.sh"):
+        for rel in (
+            "install.sh",
+            "scripts/remote_verify.sh",
+            "scripts/remote_deploy.sh",
+            "src/opnsense/scripts/OPNsense/Unifi/upgrade.sh",
+        ):
             p = REPO_ROOT / rel
             self.assertTrue(p.is_file(), f"Missing {rel}")
             subprocess.run(["/bin/sh", "-n", str(p)], check=True)

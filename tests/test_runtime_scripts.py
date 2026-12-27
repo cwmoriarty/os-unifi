@@ -122,14 +122,20 @@ class RuntimeScriptTests(unittest.TestCase):
     def test_check_updates_picks_latest_uos_deb13_release(self) -> None:
         entries = [
             {"version": "10.6.111", "platform": "debian", "channel": "release"},
+            {"version": "11.2.0", "platform": "unifi-os-console", "channel": "release"},
             {"version": "11.1.61", "platform": "uos-deb13-amd64", "channel": "release"},
             {"version": "11.1.61", "platform": "uos-deb13-arm64", "channel": "release"},
         ]
-        best = check_updates.pick_latest_release(entries)
+        best = check_updates.pick_latest_release(entries, arch="amd64")
         self.assertIsNotNone(best)
         assert best is not None
         self.assertEqual(best["version"], "11.1.61")
         self.assertEqual(best["platform"], "uos-deb13-amd64")
+
+        best_arm = check_updates.pick_latest_release(entries, arch="arm64")
+        self.assertIsNotNone(best_arm)
+        assert best_arm is not None
+        self.assertEqual(best_arm["platform"], "uos-deb13-arm64")
 
 
 if __name__ == "__main__":

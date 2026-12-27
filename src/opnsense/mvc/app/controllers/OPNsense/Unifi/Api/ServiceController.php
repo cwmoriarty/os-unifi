@@ -23,11 +23,51 @@ class ServiceController extends ApiMutableServiceControllerBase
 
     public function reconfigureAction()
     {
-        $status = parent::reconfigureAction();
+        if (!$this->request->isPost()) {
+            return array('status' => 'failed');
+        }
+
         $backend = new Backend();
+        $rcConfPath = '/etc/rc.conf.d/unifi';
+        $beforeHash = is_file($rcConfPath) ? md5_file($rcConfPath) : '';
+
+        $templateResult = trim($backend->configdpRun('template reload', array(static::$internalServiceTemplate)));
+        if ($templateResult !== 'OK') {
+            return array(
+                'status' => 'failed',
+                'status_msg' => 'Template generation failed for UniFi.',
+            );
+        }
+
+        $afterHash = is_file($rcConfPath) ? md5_file($rcConfPath) : '';
+        $runtimeChanged = ($beforeHash !== $afterHash);
+
         $backend->configdRun('cron restart');
-        $backend->configdRun('unifi reconcile_schedule');
-        return $status;
+
+        $enabled = $this->serviceEnabled();
+        $schedulerEnabled = (string)($this->getModel())->getNodeByReference('scheduler_enabled') === '1';
+
+        if (!$enabled) {
+            if ($this->statusAction()['status'] === 'running') {
+                $backend->configdRun('unifi stop');
+            }
+            return array('status' => 'ok');
+        }
+
+        if ($schedulerEnabled) {
+            // Never start then immediately kill outside scheduled hours
+            $backend->configdRun($runtimeChanged ? 'unifi reconcile_restart' : 'unifi reconcile_schedule');
+            return array('status' => 'ok');
+        }
+
+        $isRunning = ($this->statusAction()['status'] === 'running');
+        if ($runtimeChanged) {
+            $backend->configdRun('unifi restart');
+        } elseif (!$isRunning) {
+            $backend->configdRun('unifi start');
+        }
+
+        return array('status' => 'ok');
     }
 
     public function truncateLogAction()
@@ -78,10 +118,13 @@ class ServiceController extends ApiMutableServiceControllerBase
         return array(
             'status' => 'stopped',
             'running' => false,
+            'ready' => false,
             'pid' => null,
             'version' => null,
             'uptime_seconds' => null,
             'uptime_human' => null,
+            'memory_mb' => null,
+            'gui_port' => 8443,
             'release_url' => 'https://community.ui.com/releases',
         );
     }

@@ -79,7 +79,12 @@ class MvcAndRcTests(unittest.TestCase):
             "truncate_log",
             "compact_db",
             "version",
+            "info",
+            "check_updates",
+            "upgrade",
+            "upgrade_status",
             "reconcile_schedule",
+            "reconcile_restart",
         ):
             self.assertIn(sec, cp.sections())
             self.assertTrue(cp[sec].get("command", "").strip())
@@ -96,6 +101,8 @@ class MvcAndRcTests(unittest.TestCase):
             "updateServiceControlUI('unifi')",
             "/api/unifi/service/info",
             "/api/unifi/service/checkUpdates",
+            "/api/unifi/service/upgrade",
+            "/api/unifi/service/upgradeStatus",
             "os_unifi_version_modal",
             "/api/unifi/service/compactDb",
             "/api/unifi/service/truncateLog",

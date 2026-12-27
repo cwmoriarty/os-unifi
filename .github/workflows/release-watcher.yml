@@ -51,8 +51,10 @@ jobs:
           git add distinfo.json
           git commit -m "chore: bump UniFi Network to ${NEW_VER}"
           git push -u origin "${BRANCH}" --force
-          gh pr create \
-            --title "Bump UniFi Network to ${NEW_VER}" \
-            --body "Automated update of \`distinfo.json\` from Ubiquiti's official release feed (\`${{ steps.check.outputs.old_ver }}\` -> \`${NEW_VER}\`)." \
-            --head "${BRANCH}" \
-            --base main || true
+          if ! gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number' | grep -q '[0-9]'; then
+            gh pr create \
+              --title "Bump UniFi Network to ${NEW_VER}" \
+              --body "Automated update of \`distinfo.json\` from Ubiquiti's official release feed (\`${{ steps.check.outputs.old_ver }}\` -> \`${NEW_VER}\`)." \
+              --head "${BRANCH}" \
+              --base main
+          fi

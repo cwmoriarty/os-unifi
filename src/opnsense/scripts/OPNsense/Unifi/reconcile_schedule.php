@@ -8,6 +8,7 @@
 $configPath = getenv('OPNSENSE_CONFIG_XML') ?: '/conf/config.xml';
 $incPath = getenv('UNIFI_INC_PATH') ?: '/usr/local/etc/inc/plugins.inc.d/unifi.inc';
 $rcScript = getenv('UNIFI_RC_SCRIPT') ?: '/usr/local/etc/rc.d/unifi';
+$restartIfRunning = in_array('--restart-if-running', $argv ?? array(), true);
 
 if (!file_exists($configPath) || !file_exists($incPath)) {
     exit(0);
@@ -44,7 +45,9 @@ exec(escapeshellarg($rcScript) . ' onestatus >/dev/null 2>&1', $out, $rc);
 $isRunning = ($rc === 0);
 
 if ($shouldRun && !$isRunning) {
-    exec(escapeshellarg($rcScript) . ' start >/dev/null 2>&1');
+    exec(escapeshellarg($rcScript) . ' onestart >/dev/null 2>&1');
+} elseif ($shouldRun && $isRunning && $restartIfRunning) {
+    exec(escapeshellarg($rcScript) . ' onerestart >/dev/null 2>&1');
 } elseif (!$shouldRun && $isRunning) {
-    exec(escapeshellarg($rcScript) . ' stop >/dev/null 2>&1');
+    exec(escapeshellarg($rcScript) . ' onestop >/dev/null 2>&1');
 }
