@@ -171,4 +171,74 @@ class ServiceController extends ApiMutableServiceControllerBase
         }
         return array('state' => 'idle', 'log' => '');
     }
+
+    public function adminsAction()
+    {
+        $backend = new Backend();
+        $raw = trim($backend->configdRun('unifi list_admins'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return array('status' => 'error', 'admins' => array(), 'error' => 'Unable to list UniFi admins.');
+    }
+
+    public function resetPasswordAction()
+    {
+        if (!$this->request->isPost()) {
+            return array('status' => 'error', 'error' => 'POST required.');
+        }
+
+        $body = $this->request->getJsonRawBody(true);
+        if (is_array($body)) {
+            $username = trim((string)($body['username'] ?? ''));
+            $password = (string)($body['password'] ?? '');
+        } else {
+            $username = trim((string)$this->request->getPost('username', 'string', ''));
+            $password = (string)$this->request->getPost('password', null, '');
+        }
+
+        if ($username === '' || strlen($username) > 128 || preg_match('/^[A-Za-z0-9._@+\-]+$/', $username) !== 1) {
+            return array('status' => 'error', 'error' => 'Invalid admin username.');
+        }
+        if (strlen($password) < 6 || strlen($password) > 256) {
+            return array('status' => 'error', 'error' => 'Password must be at least 6 characters.');
+        }
+
+        // Hash with SHA-512 crypt ($6$) in PHP so plaintext never touches disk, ps, or configd logs
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./';
+        $salt = '';
+        for ($i = 0; $i < 16; $i++) {
+            $salt .= $alphabet[random_int(0, 63)];
+        }
+        $hash = crypt($password, '$6$' . $salt . '$');
+        if (!is_string($hash) || strpos($hash, '$6$') !== 0 || strlen($hash) < 60) {
+            return array('status' => 'error', 'error' => 'Failed to generate SHA-512 password hash.');
+        }
+
+        $payloadFile = '/var/run/unifi-pwreset.json';
+        $payload = json_encode(array('username' => $username, 'x_shadow' => $hash));
+        $oldUmask = umask(0077);
+        $written = @file_put_contents($payloadFile, $payload);
+        umask($oldUmask);
+
+        if ($written === false) {
+            return array('status' => 'error', 'error' => 'Failed to stage password reset payload.');
+        }
+        @chmod($payloadFile, 0600);
+
+        try {
+            $backend = new Backend();
+            $raw = trim($backend->configdRun('unifi reset_password'));
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+            return array('status' => 'error', 'error' => 'Unexpected response while resetting password.');
+        } finally {
+            if (file_exists($payloadFile)) {
+                @unlink($payloadFile);
+            }
+        }
+    }
 }

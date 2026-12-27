@@ -11,6 +11,7 @@ UNIFI_SCRIPTS_DIR = REPO_ROOT / "src/opnsense/scripts/OPNsense/Unifi"
 if str(UNIFI_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(UNIFI_SCRIPTS_DIR))
 
+import admin_password  # noqa: E402
 import check_updates  # noqa: E402
 import compact_db  # noqa: E402
 import controller_info  # noqa: E402
@@ -136,6 +137,64 @@ class RuntimeScriptTests(unittest.TestCase):
         self.assertIsNotNone(best_arm)
         assert best_arm is not None
         self.assertEqual(best_arm["platform"], "uos-deb13-arm64")
+
+    def test_admin_password_list_and_apply_cleans_payload_file(self) -> None:
+        updated: list[tuple[dict[str, str], dict[str, dict[str, object]]]] = []
+
+        class FakeResult:
+            matched_count = 1
+
+        class FakeAdminColl:
+            def find(self, query: dict, proj: dict) -> list[dict[str, str]]:
+                return [{"name": "cwmoriarty", "email": "cwm@cwmoriarty.com"}]
+
+            def update_one(self, flt: dict[str, str], upd: dict[str, dict[str, object]]) -> FakeResult:
+                updated.append((flt, upd))
+                return FakeResult()
+
+        class FakeDB:
+            def __getitem__(self, name: str) -> FakeAdminColl:
+                assert name == "admin"
+                return FakeAdminColl()
+
+        class FakeClient:
+            def __getitem__(self, name: str) -> FakeDB:
+                assert name == "ace"
+                return FakeDB()
+
+            def close(self) -> None:
+                pass
+
+        listed = admin_password.list_admins(client_factory=lambda *a, **kw: FakeClient())
+        self.assertEqual(listed["status"], "ok")
+        self.assertEqual(listed["admins"], [{"name": "cwmoriarty", "email": "cwm@cwmoriarty.com"}])
+
+        with tempfile.TemporaryDirectory() as td:
+            payload = pathlib.Path(td) / "pwreset.json"
+            fake_hash = "$6$" + ("a" * 16) + "$" + ("b" * 86)
+            payload.write_text(
+                f'{{"username": "cwmoriarty", "x_shadow": "{fake_hash}"}}',
+                encoding="utf-8",
+            )
+            res = admin_password.apply_password_reset(
+                payload_file=payload,
+                client_factory=lambda *a, **kw: FakeClient(),
+            )
+            self.assertEqual(res, {"status": "ok", "username": "cwmoriarty"})
+            self.assertFalse(payload.exists(), "payload file must be deleted after apply")
+            self.assertEqual(
+                updated,
+                [({"name": "cwmoriarty"}, {"$set": {"x_shadow": fake_hash, "requires_new_password": False}})],
+            )
+
+            # Reject non-SHA512 hashes and still delete payload file
+            payload.write_text('{"username": "cwmoriarty", "x_shadow": "plaintext"}', encoding="utf-8")
+            bad = admin_password.apply_password_reset(
+                payload_file=payload,
+                client_factory=lambda *a, **kw: FakeClient(),
+            )
+            self.assertEqual(bad["status"], "error")
+            self.assertFalse(payload.exists())
 
 
 if __name__ == "__main__":
