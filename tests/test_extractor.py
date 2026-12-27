@@ -227,6 +227,64 @@ class ExtractorTests(unittest.TestCase):
                 unfolded,
             )
 
+    def test_overlay_official_login_ui_extracts_angular_and_patches_urlrewrite(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = pathlib.Path(td)
+            unifi_dir = tmp / "unifi"
+            (unifi_dir / "webapps/ROOT/app-unifi/react/js").mkdir(parents=True)
+            (unifi_dir / "webapps/ROOT/WEB-INF").mkdir(parents=True)
+            (unifi_dir / "webapps/ROOT/app-unifi/manifest.json").write_text(
+                '{"version":"11.1.65.0-gabc"}', encoding="utf-8"
+            )
+            (unifi_dir / "webapps/ROOT/app-unifi/react/js/swai.546ac2efa93ad08b7244.js").write_text(
+                "// 11.1.65 swai", encoding="utf-8"
+            )
+            (unifi_dir / "webapps/ROOT/WEB-INF/urlrewrite.xml").write_text(
+                "<urlrewrite>\n"
+                "    <rule>\n"
+                "        <from>^/manage/.*$</from>\n"
+                "        <to>/app-unifi/index.html</to>\n"
+                "    </rule>\n"
+                "</urlrewrite>\n",
+                encoding="utf-8",
+            )
+
+            login_data = _build_tar_bytes(
+                {
+                    "./usr/lib/unifi/webapps/ROOT/app-unifi/angular/g902557f8f/js/index.js": (
+                        b'assetsByChunkName:{swai:["swai.old106.js"]},VERSION:"10.6.111.0"'
+                    ),
+                    "./usr/lib/unifi/webapps/ROOT/app-unifi/angular/g902557f8f/js/app.js": b"// app",
+                    "./usr/lib/unifi/webapps/ROOT/app-unifi/angular/g902557f8f/js/dynamic.settings.js": b"// dyn",
+                    "./usr/lib/unifi/webapps/ROOT/app-unifi/angular/g902557f8f/js/dynamic.maps.js": b"// skip",
+                    "./usr/lib/unifi/webapps/ROOT/app-unifi/angular/g902557f8f/images/devices/ap.png": b"SKIP",
+                    "./usr/lib/unifi/webapps/ROOT/app-unifi/angular/g902557f8f/images/unifi.svg": b"<svg/>",
+                },
+                xz=True,
+            )
+            login_deb = tmp / "login106.deb"
+            login_deb.write_bytes(b"!<arch>\n" + _make_ar_member("data.tar.xz/", login_data))
+
+            ok = rex.overlay_official_login_ui(login_deb, unifi_dir, unifi_version="11.1.65")
+            self.assertTrue(ok)
+
+            idx = (unifi_dir / "webapps/ROOT/app-unifi/angular/g902557f8f/js/index.js").read_text(encoding="utf-8")
+            self.assertIn('swai:["swai.546ac2efa93ad08b7244.js"]', idx)
+            self.assertIn('VERSION:"11.1.65.0"', idx)
+            self.assertTrue((unifi_dir / "webapps/ROOT/app-unifi/angular/g902557f8f/js/dynamic.settings.js").is_file())
+            self.assertFalse((unifi_dir / "webapps/ROOT/app-unifi/angular/g902557f8f/js/dynamic.maps.js").exists())
+            self.assertFalse((unifi_dir / "webapps/ROOT/app-unifi/angular/g902557f8f/images/devices/ap.png").exists())
+
+            login_html = (unifi_dir / "webapps/ROOT/app-unifi/login-ui.html").read_text(encoding="utf-8")
+            self.assertIn("angular/g902557f8f/js/index.js", login_html)
+
+            rewrite_txt = (unifi_dir / "webapps/ROOT/WEB-INF/urlrewrite.xml").read_text(encoding="utf-8")
+            self.assertIn("/app-unifi/login-ui.html", rewrite_txt)
+            self.assertLess(
+                rewrite_txt.index("/app-unifi/login-ui.html"),
+                rewrite_txt.index("^/manage/.*$"),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

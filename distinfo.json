@@ -10,5 +10,11 @@
   "uosserver_fallback": {
     "version": "6.0.24",
     "url": "https://fw-download.ubnt.com/data/unifi-os-server/e092-linux-x64-6.0.24-505c8a4f-4ea0-58f5-8d6b-51c934151388.24-x64"
+  },
+  "login_ui_source": {
+    "version": "10.6.111",
+    "url": "https://dl.ui.com/unifi/10.6.111/unifi_sysvinit_all.deb",
+    "sha256": "7948541a8e12461d4cd06e804f63b61dcc05f1c2467b4a62a17b8bdb66ae0362",
+    "size": 147558660
   }
 }

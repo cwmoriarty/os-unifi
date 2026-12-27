@@ -496,6 +496,214 @@ def extract_unifi_from_uosserver(
     return out_dir
 
 
+def _detect_unifi_swai_and_version(unifi_dir: pathlib.Path, fallback_version: str = "") -> tuple[str | None, str]:
+    react_js = unifi_dir / "webapps/ROOT/app-unifi/react/js"
+    swai_name: str | None = None
+    if react_js.is_dir():
+        matches = sorted(react_js.glob("swai.*.js"))
+        if matches:
+            swai_name = matches[0].name
+
+    ver = fallback_version
+    manifest = unifi_dir / "webapps/ROOT/app-unifi/manifest.json"
+    if manifest.is_file():
+        try:
+            raw = str(json.loads(manifest.read_text(encoding="utf-8", errors="ignore")).get("version", ""))
+            m = _SEMVER_RE.search(raw)
+            if m:
+                ver = f"{m.group(1)}.{m.group(2)}.{m.group(3)}"
+        except Exception:
+            pass
+    return swai_name, ver or "11.0.0"
+
+
+def _should_keep_login_angular_rel(rel: str) -> bool:
+    if not rel or rel == ".":
+        return False
+    if rel.startswith((
+        "images/devices/",
+        "images/dpi/",
+        "images/clients/",
+        "images/modules/",
+        "images/dashboard/",
+        "images/whatsNew/",
+        "images/flags/",
+    )):
+        return False
+    if rel.startswith("js/dynamic.") and rel != "js/dynamic.settings.js":
+        return False
+    if (
+        rel.startswith("locales/")
+        and not rel.startswith("locales/en/")
+        and not rel.endswith(("/account.json", "/common.json", "/apiMessages.json", "/errors.json"))
+    ):
+        return False
+    return True
+
+
+def overlay_official_login_ui(
+    login_deb_path: pathlib.Path,
+    unifi_dir: pathlib.Path,
+    *,
+    unifi_version: str = "",
+) -> bool:
+    """Overlay Ubiquiti's official standalone Angular login UI from 10.6.x onto UniFi 11+ webapps.
+
+    Ubiquiti removed the legacy standalone login assets from uos-deb13 (causing /manage/account/login
+    to load swai.js -> /v2/api/info 401 -> infinite reload loop). Extracting only Ubiquiti's own
+    angular/<hash> login bundle and wiring its swai chunk pointer to the UniFi 11+ React bundle
+    restores the official UniFi Network sign-in screen without redistributing any Ubiquiti files.
+    """
+    login_deb_path = pathlib.Path(login_deb_path)
+    unifi_dir = pathlib.Path(unifi_dir)
+    app_unifi_dir = unifi_dir / "webapps/ROOT/app-unifi"
+    if not login_deb_path.is_file() or not app_unifi_dir.is_dir():
+        return False
+
+    swai_11, target_ver = _detect_unifi_swai_and_version(unifi_dir, fallback_version=unifi_version)
+    angular_prefix = "usr/lib/unifi/webapps/ROOT/app-unifi/angular/"
+    extracted_hash: str | None = None
+    app_unifi_resolved = app_unifi_dir.resolve()
+
+    def _consume_tar(tf: tarfile.TarFile) -> None:
+        nonlocal extracted_hash
+        for member in tf:
+            norm = member.name.lstrip("./")
+            if not norm.startswith(angular_prefix) or not member.isfile():
+                continue
+            sub = norm[len(angular_prefix):]
+            parts = [seg for seg in sub.split("/") if seg and seg != "."]
+            if len(parts) < 2 or ".." in parts:
+                continue
+            ang_hash = parts[0]
+            rel = "/".join(parts[1:])
+            if not _should_keep_login_angular_rel(rel):
+                continue
+            dest = _resolve_safe_dest(app_unifi_resolved, f"angular/{ang_hash}/{rel}")
+            if dest is None:
+                continue
+            src = tf.extractfile(member)
+            if src is None:
+                continue
+            data = src.read()
+            if rel == "js/index.js":
+                txt = data.decode("utf-8", "replace")
+                if swai_11:
+                    txt = re.sub(r'swai:\["[a-zA-Z0-9._-]+\.js"\]', f'swai:["{swai_11}"]', txt)
+                txt = re.sub(r'VERSION:"[^"]+"', f'VERSION:"{target_ver}.0"', txt)
+                data = txt.encode("utf-8")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            os.chmod(dest, 0o644)
+            extracted_hash = ang_hash
+
+    found_data_tar = False
+    with login_deb_path.open("rb") as fh:
+        if fh.read(8) != b"!<arch>\n":
+            raise ValueError(f"{login_deb_path} is not a valid Unix ar (.deb) archive")
+        offset = 8
+        file_size = login_deb_path.stat().st_size
+        while offset + 60 <= file_size:
+            fh.seek(offset)
+            hdr = fh.read(60)
+            if len(hdr) < 60:
+                break
+            name = hdr[0:16].decode("ascii", "replace").strip().rstrip("/")
+            size = int(hdr[48:58].decode("ascii").strip())
+            payload_start = offset + 60
+            if name.startswith("data.tar"):
+                found_data_tar = True
+                cmd: list[str] | None = None
+                if name.endswith(".xz") and shutil.which("xz"):
+                    cmd = ["xz", "-T0", "-dc"]
+                elif name.endswith(".zst") and shutil.which("zstd"):
+                    cmd = ["zstd", "-dc", "-T0"]
+                elif name.endswith(".gz") and shutil.which("gzip"):
+                    cmd = ["gzip", "-dc"]
+
+                used_fast = False
+                if cmd:
+                    proc = subprocess.Popen(
+                        cmd,
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    assert proc.stdin is not None and proc.stdout is not None
+
+                    def _feed_login() -> None:
+                        try:
+                            with login_deb_path.open("rb") as src_fh:
+                                src_fh.seek(payload_start)
+                                rem = size
+                                while rem > 0:
+                                    chunk = src_fh.read(min(1024 * 1024, rem))
+                                    if not chunk:
+                                        break
+                                    proc.stdin.write(chunk)
+                                    rem -= len(chunk)
+                        except OSError:
+                            pass
+                        finally:
+                            try:
+                                proc.stdin.close()
+                            except OSError:
+                                pass
+
+                    feeder = threading.Thread(target=_feed_login, daemon=True)
+                    feeder.start()
+                    try:
+                        with tarfile.open(fileobj=proc.stdout, mode="r|") as tf:
+                            _consume_tar(tf)
+                    finally:
+                        proc.stdout.close()
+                        feeder.join(timeout=30)
+                        used_fast = proc.wait(timeout=30) == 0
+
+                if not used_fast:
+                    slice_reader = io.BufferedReader(_BoundedFileSlice(fh, payload_start, size))
+                    with tarfile.open(fileobj=slice_reader, mode="r:*") as tf:
+                        _consume_tar(tf)
+                break
+            offset = payload_start + size + (size % 2)
+
+    if not found_data_tar or not extracted_hash:
+        return False
+
+    login_html = app_unifi_dir / "login-ui.html"
+    login_html.write_text(
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>UniFi Network</title>'
+        '<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" unifi-prevent-focus-zoom>'
+        '<meta name="apple-itunes-app" content="app-id=1057750338"><base href="/manage/">'
+        f'<link rel="icon" href="angular/{extracted_hash}/images/favicons/favicon-32.png?v=2" sizes="32x32">'
+        f'<link rel="icon" href="angular/{extracted_hash}/images/favicons/favicon-16.png?v=2" sizes="16x16">'
+        f'<script src="angular/{extracted_hash}/js/index.js" defer></script>'
+        '</head><body><div id="unifi-network-app-container"></div></body></html>\n',
+        encoding="utf-8",
+    )
+    os.chmod(login_html, 0o644)
+
+    urlrewrite = unifi_dir / "webapps/ROOT/WEB-INF/urlrewrite.xml"
+    if urlrewrite.is_file():
+        txt = urlrewrite.read_text(encoding="utf-8")
+        if "/app-unifi/login-ui.html" not in txt:
+            rule = (
+                "    <rule>\n"
+                "        <from>^/manage/(account/(login|verify)|sso_login|oauth).*$</from>\n"
+                "        <set type=\"response-header\" name=\"X-Frame-Options\">SAMEORIGIN</set>\n"
+                "        <to last=\"true\">/app-unifi/login-ui.html</to>\n"
+                "    </rule>\n"
+            )
+            anchor = "    <rule>\n        <from>^/manage/.*$</from>"
+            if anchor in txt:
+                txt = txt.replace(anchor, rule + anchor, 1)
+            else:
+                txt = txt.replace("</urlrewrite>", rule + "</urlrewrite>", 1)
+            urlrewrite.write_text(txt, encoding="utf-8")
+
+    return True
+
+
 def resolve_uos_deb_release(api_json: dict[str, Any], arch: str = "amd64") -> dict[str, Any]:
     """Select the newest UniFi OS Network .deb release for arch from fw-update.ui.com JSON."""
     fws = api_json.get("_embedded", {}).get("firmware", [])
@@ -620,6 +828,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "update-distinfo":
+        prev_info: dict[str, Any] = {}
+        if distinfo_path.is_file():
+            try:
+                prev_info = json.loads(distinfo_path.read_text(encoding="utf-8"))
+            except Exception:
+                prev_info = {}
         api_data = json.loads(_http_get_bytes(FW_API_UNIFI_URL).decode("utf-8"))
         info = resolve_uos_deb_release(api_data, arch=args.arch)
         try:
@@ -627,7 +841,10 @@ def main(argv: list[str] | None = None) -> int:
             uos = resolve_uosserver_release(html, arch=args.arch)
             info["uosserver_fallback"] = {"version": uos["version"], "url": uos["url"]}
         except Exception:
-            pass
+            if "uosserver_fallback" in prev_info:
+                info["uosserver_fallback"] = prev_info["uosserver_fallback"]
+        if "login_ui_source" in prev_info:
+            info["login_ui_source"] = prev_info["login_ui_source"]
         distinfo_path.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         print(f"Updated {distinfo_path} -> UniFi {info['version']} ({info['sha256'][:12]}...)")
         return 0
@@ -670,6 +887,20 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"Extracting UniFi {info['version']} from {artifact_path.name}...")
             extract_unifi_from_deb(artifact_path, out_dir)
+
+        login_src = info.get("login_ui_source")
+        if isinstance(login_src, dict) and login_src.get("url"):
+            login_ver = str(login_src.get("version", "10.6.111"))
+            login_cache = cache_dir / f"unifi-login-ui-{login_ver}.deb"
+            print(f"Overlaying official Ubiquiti login UI ({login_ver})...")
+            download_artifact(
+                str(login_src["url"]),
+                login_cache,
+                expected_sha256=str(login_src.get("sha256", "")),
+                expected_size=login_src.get("size"),
+            )
+            overlay_official_login_ui(login_cache, out_dir, unifi_version=str(info["version"]))
+
         print(f"Extracted UniFi runtime to {out_dir}")
         return 0
 

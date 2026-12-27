@@ -70,15 +70,6 @@ class PackagingTests(unittest.TestCase):
 
             plist_lines = (stage_dir / "plist").read_text(encoding="utf-8").splitlines()
             self.assertIn("/usr/local/share/java/unifi/lib/ace.jar", plist_lines)
-            self.assertIn("/usr/local/share/java/unifi/webapps/ROOT/app-unifi/login.html", plist_lines)
-            rewrite_txt = (
-                stage_dir / "usr/local/share/java/unifi/webapps/ROOT/WEB-INF/urlrewrite.xml"
-            ).read_text(encoding="utf-8")
-            self.assertIn("/app-unifi/login.html", rewrite_txt)
-            self.assertLess(
-                rewrite_txt.index("^/manage/account/login.*$"),
-                rewrite_txt.index("^/manage/.*$"),
-            )
             self.assertIn("/usr/local/share/java/unifi/bin/mongod", plist_lines)
             self.assertIn("/usr/local/etc/rc.d/unifi", plist_lines)
             self.assertIn("/usr/local/opnsense/mvc/app/views/OPNsense/Unifi/general.volt", plist_lines)
