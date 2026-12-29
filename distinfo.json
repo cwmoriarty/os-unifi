@@ -8,8 +8,8 @@
   "sha256": "33b57f459134cea86f0f5771aeed8ad4a791d828bd397239cbcec0c08100137d",
   "size": 143271896,
   "uosserver_fallback": {
-    "version": "6.0.24",
-    "url": "https://fw-download.ubnt.com/data/unifi-os-server/e092-linux-x64-6.0.24-505c8a4f-4ea0-58f5-8d6b-51c934151388.24-x64"
+    "version": "6.0.27",
+    "url": "https://fw-download.ubnt.com/data/unifi-os-server/dfa9-linux-x64-6.0.27-e48ba1cc-6d25-52a0-a95b-bc97d6e517cf.27-x64"
   },
   "login_ui_source": {
     "version": "10.6.111",
