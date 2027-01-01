@@ -1,15 +1,15 @@
 {
-  "version": "11.1.65",
-  "upstream_version": "v11.1.65-38186-1",
+  "version": "11.1.69",
+  "upstream_version": "v11.1.69-38193-1",
   "source": "uos-deb13",
   "arch": "amd64",
   "platform": "uos-deb13-amd64",
-  "url": "https://fw-download.ubnt.com/data/unifi/f54e-uos-deb13-amd64-11.1.65-38186-1-76e5c83b-dcac-5255-be01-0e16d55e8c30.deb",
-  "sha256": "33b57f459134cea86f0f5771aeed8ad4a791d828bd397239cbcec0c08100137d",
-  "size": 143271896,
+  "url": "https://fw-download.ubnt.com/data/unifi/10a2-uos-deb13-amd64-11.1.69-38193-1-432f11ed-d05a-5bad-a90f-2a97a792b317.deb",
+  "sha256": "5c130a2688675237318ca3395137163c2b2f0887be42f258e9f1d1c0a6508cf3",
+  "size": 143681426,
   "uosserver_fallback": {
-    "version": "6.0.24",
-    "url": "https://fw-download.ubnt.com/data/unifi-os-server/e092-linux-x64-6.0.24-505c8a4f-4ea0-58f5-8d6b-51c934151388.24-x64"
+    "version": "6.0.27",
+    "url": "https://fw-download.ubnt.com/data/unifi-os-server/dfa9-linux-x64-6.0.27-e48ba1cc-6d25-52a0-a95b-bc97d6e517cf.27-x64"
   },
   "login_ui_source": {
     "version": "10.6.111",
